@@ -37,7 +37,13 @@ data:
       # got big - a per-container limit cannot bound the aggregate. Two concurrent
       # jobs keep the pod's combined peak inside what the node can absorb. Raise only
       # with measured per-job peaks and CARGO_BUILD_JOBS/MAKEFLAGS caps in view.
-      capacity: 2
+      # 2 -> 1: on 2026-11-28 two concurrent calypso Rust jobs (Build Rust binaries +
+      # Staging APK, 17:25-17:30Z) shared the runner's 12Gi cgroup on k8s-amd64-1
+      # (13.1Gi allocatable) and kubelet evicted the pod ("node low on memory,
+      # available 477Mi, runner using 12.09GB, request 4Gi"). A single calypso Rust
+      # build already peaks at ~10.7-12Gi (see statefulset.yaml, memory limit comment),
+      # so two jobs cannot fit. Raise only with measured per-job peaks.
+      capacity: 1
       # Extra environment variables to run jobs. These are injected into BOTH
       # host-mode and docker-mode jobs. The StatefulSet's `env:` block only reaches
       # the runner process itself (host-mode jobs inherit from it); docker-mode jobs
