@@ -9,7 +9,7 @@ app-template:
         config:
           image:
             repository: debian
-            tag: 13.7-slim
+            tag: 13.8-slim
           command:
             - /bin/sh
             - -c
