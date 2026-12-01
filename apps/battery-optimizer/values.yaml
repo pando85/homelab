@@ -101,6 +101,10 @@ app-template:
             PROM_LOOKBACK_DAYS: "3"
             # Used only while the store has no finished Prometheus extraction (first run on an empty PVC).
             PROM_BOOTSTRAP_START: "2024-01-01T00:00:00+00:00"
+            # Battery commissioning instant (from config/service.yaml battery.commissioned_at).
+            # The monthly build needs battery AC counters from this instant onwards; the pipeline
+            # extracts them separately from the default entities.
+            BATTERY_COMMISSIONED_AT: "2026-11-03T19:14:32.572Z"
             # build covers complete calendar months [BUILD_START, first of this month), and only on
             # these UTC days of the month (see the script).
             BUILD_START: "2024-01-01T00:00:00+00:00"
@@ -115,22 +119,44 @@ app-template:
             - |
               log() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
 
-              log "step 1/4: extract ha-history (lookback ${HA_LOOKBACK_DAYS}d)"
+              log "step 1/5: extract ha-history (lookback ${HA_LOOKBACK_DAYS}d)"
               battery-optimizer extract --source ha-history --lookback-days "${HA_LOOKBACK_DAYS}"
 
               # A manifest is written only by a finished run, so orphaned parts from an interrupted
               # bootstrap do not count as coverage and the retry bootstraps again.
               if grep -qs '"source": "prometheus"' /data/manifests/*.json; then
-                log "step 2/4: extract prometheus (lookback ${PROM_LOOKBACK_DAYS}d)"
+                log "step 2/5: extract prometheus (lookback ${PROM_LOOKBACK_DAYS}d)"
                 battery-optimizer extract --source prometheus --lookback-days "${PROM_LOOKBACK_DAYS}"
               else
-                log "step 2/4: extract prometheus (empty store: bootstrap from ${PROM_BOOTSTRAP_START})"
+                log "step 2/5: extract prometheus (empty store: bootstrap from ${PROM_BOOTSTRAP_START})"
                 # The 2024 archive has known holes (series started later, outages), which `extract`
                 # reports as coverage gaps (exit 3). Accept them for this one historical backfill only.
                 battery-optimizer extract --source prometheus --start "${PROM_BOOTSTRAP_START}" --allow-coverage-gaps
               fi
 
-              log "step 3/4: validate"
+              # Battery AC energy counters (charge/discharge) are needed by the monthly build once
+              # the window crosses battery.commissioned_at. They are deliberately not in the default
+              # extraction entities, so extract them separately. On the first run (no manifest
+              # declares them yet), backfill from the commissioning instant; thereafter, use the
+              # same 3-day lookback as the default extraction. Parts are content-addressed and
+              # idempotent, so re-extracting the same range is safe (creates a new manifest but
+              # the parts are deduplicated by hash).
+              if grep -qs 'sensor.venus_total_charging_energy\|sensor.venus_total_discharging_energy' /data/manifests/*.json 2>/dev/null; then
+                log "step 3/5: extract battery counters (lookback ${PROM_LOOKBACK_DAYS}d)"
+                battery-optimizer extract --source prometheus \
+                  --entities sensor.venus_total_charging_energy,sensor.venus_total_discharging_energy \
+                  --lookback-days "${PROM_LOOKBACK_DAYS}"
+              else
+                log "step 3/5: extract battery counters (backfill from ${BATTERY_COMMISSIONED_AT})"
+                # The battery counters only exist from commissioned_at onwards, so earlier chunks
+                # are empty (exit 3 on coverage gaps). Accept them for this one historical backfill.
+                battery-optimizer extract --source prometheus \
+                  --entities sensor.venus_total_charging_energy,sensor.venus_total_discharging_energy \
+                  --start "${BATTERY_COMMISSIONED_AT}" \
+                  --allow-coverage-gaps
+              fi
+
+              log "step 4/5: validate"
               battery-optimizer validate --source all
 
               # The analysis store is write-once and every new extraction changes the dataset id
@@ -140,11 +166,11 @@ app-template:
               BUILD_END="$(date -u +%Y-%m-01T00:00:00+00:00)"
               case " ${BUILD_ON_DAYS} " in
                 *" $(date -u +%d) "*)
-                  log "step 4/4: build ${BUILD_START} -> ${BUILD_END}"
+                  log "step 5/5: build ${BUILD_START} -> ${BUILD_END}"
                   battery-optimizer build --start "${BUILD_START}" --end "${BUILD_END}"
                   ;;
                 *)
-                  log "step 4/4: build skipped (runs on UTC days of month: ${BUILD_ON_DAYS})"
+                  log "step 5/5: build skipped (runs on UTC days of month: ${BUILD_ON_DAYS})"
                   ;;
               esac
 
