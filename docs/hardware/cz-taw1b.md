@@ -147,6 +147,11 @@ Button combos (`/usr/bin/check_buttons.sh`, GPIO 0/1/16; press levels per script
   password is set — likely the shared factory default restorable by the green combo.
   uhttpd listens on 0.0.0.0:80/:443 (LuCI, 1024-bit self-signed cert). Device firewall:
   lan input ACCEPT / wan REJECT — exposure is controlled upstream by pfSense IoT-VLAN rules.
+- GPIO gesture durations/polarities and AP support are provisional in the management plan
+  until validated on the actual board. **Read-only check 2026-12-01: ath9k advertises AP /
+  AP/VLAN modes (`iw phy phy0 info`), so the recovery AP is driver-feasible; `hostapd` is
+  NOT installed in the current image** — the 2.0 factory image must bundle it (or an
+  equivalent) and validate AP+DHCP isolation on spare hardware.
 - Replacement design (embedded HTTPS manager, signed GitHub OTA, recovery AP/USB, key-only
   opt-in SSH, OSCommand removal sequencing): `pando85/GoHeishaMon` `docs/device-management.md`
   (PR #18, merged); measured inventory and removal contract in `docs/recovery-access.md`
