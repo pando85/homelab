@@ -51,10 +51,14 @@ Measured filesystems:
 
 **Consequences for updates (GoHeishaMon 2.0 planning):**
 
-1. **No app-only overlay updates are possible.** The Go binary (1.69 MB UPX) lives in
-   `/rom/usr/bin/goheishamon` (SquashFS); the overlay cannot hold even one copy (244 KiB free).
-   The only current update path is `fwupdate fw-write` of kernel + rootfs images
-   (`/usr/sbin/fwupdate`, 11814 B), i.e. a full firmware-side rewrite.
+1. **No app-only overlay updates with the *current* image.** The Go binary (1.69 MB UPX)
+   lives in `/rom/usr/bin/goheishamon` (SquashFS); the overlay cannot hold even one copy
+   (244 KiB free). The only current update path is `fwupdate fw-write` of kernel + rootfs
+   images (`/usr/sbin/fwupdate`, 11814 B), i.e. a full firmware-side rewrite.
+   **The overlay is not fixed at 512 KiB**: mtdsplit sizes it as *side − squashfs*. The 2.0
+   strategy is one cutover flash of a Go-free factory image with a small immutable Zig
+   fallback (~4 MiB squashfs → ~2.4 MiB overlay), then signed live app updates staged in
+   the overlay — no further firmware rewrites.
 2. **Rewriting a rootfs side destroys its overlay tail** — config, dropbear keys and
    `authorized_keys` live there. Any update flow must back up and restore `/etc/config`
    (a backup job already exists: `metal/playbooks/install/backups.yml`, nightly scp to
