@@ -147,8 +147,10 @@ Button combos (`/usr/bin/check_buttons.sh`, GPIO 0/1/16; press levels per script
   password is set — likely the shared factory default restorable by the green combo.
   uhttpd listens on 0.0.0.0:80/:443 (LuCI, 1024-bit self-signed cert). Device firewall:
   lan input ACCEPT / wan REJECT — exposure is controlled upstream by pfSense IoT-VLAN rules.
-- Replacement design (restricted MQTT admin, key-only SSH, hardened USB, removal sequencing
-  for OSCommand): `pando85/GoHeishaMon` `docs/recovery-access.md` (PR #17, merged).
+- Replacement design (embedded HTTPS manager, signed GitHub OTA, recovery AP/USB, key-only
+  opt-in SSH, OSCommand removal sequencing): `pando85/GoHeishaMon` `docs/device-management.md`
+  (PR #18, merged); measured inventory and removal contract in `docs/recovery-access.md`
+  (PRs #17/#19).
 
 ## Testing Policy for the Migration
 
