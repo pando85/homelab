@@ -86,7 +86,7 @@ app-template:
               custom: true
               spec:
                 httpGet:
-                  path: /
+                  path: /health/liveness
                   port: 3002
                 initialDelaySeconds: 60
                 periodSeconds: 30
@@ -96,7 +96,7 @@ app-template:
               <<: *probes
               spec:
                 httpGet:
-                  path: /
+                  path: /health/readiness
                   port: 3002
                 initialDelaySeconds: 30
                 periodSeconds: 10
@@ -107,7 +107,7 @@ app-template:
               custom: true
               spec:
                 httpGet:
-                  path: /
+                  path: /health/readiness
                   port: 3002
                 failureThreshold: 30
                 periodSeconds: 10
