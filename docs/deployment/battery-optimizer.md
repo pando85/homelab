@@ -652,8 +652,17 @@ the mode stay at the last written values; the safe state is `Heat+DHW` at 26 deg
 writes not confirmed), `ClimateSafeState` (any fallback except `shutdown`), `ClimateWriteRefused`
 (critical, a guard refusal), `ClimateWriteFailures`, `ClimateNotDirectMode` (`Heating_Mode` is not 1),
 `ClimateLegacyWriterActive` (legacy toggle on while live: nothing is written), `ClimateHeartbeatFailures`,
-`ClimateHeartbeatStale` (critical, seen from HA, survives a dead service for 30 min) and
-`ClimateSelectLiveNotLive` (select `live` while the config is not).
+`ClimateHeartbeatStale` (critical, seen from HA, survives a dead service for 30 min),
+`ClimateSelectLiveNotLive` (select `live` while the config is not) and
+`BatteryOptimizerHeatPumpTelemetryStale` (the GoHeishaMon bridge on `cz-taw1b.iot.grigri` stopped
+publishing: the freshest Aquarea water-circuit sensor is >30 min old while the shelly meter is fresh).
+
+**Heat-pump telemetry bridge (GoHeishaMon).** The `sensor.aquarea_*` readbacks come from GoHeishaMon
+on the CZ-TAW1B module (`cz-taw1b.iot.grigri`, SSH root with legacy algorithms), which reads the unit
+over a PL2303 USB-serial and publishes MQTT. It can hang with the process and the MQTT TCP still
+looking alive; the climate observer then goes `no_state` and no write is confirmed. Recovery and
+diagnosis: [GoHeishaMon hang](../troubleshooting/goheishamon-hang-climate-telemetry.md) — restart the
+service or reboot the module; the observer needs ~24 h of telemetry before it plans again.
 
 ### Climate optimizer dashboard
 

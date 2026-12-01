@@ -15,7 +15,7 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 - [Storage & Backup](#storage--backup) (14 entries)
 - [Ansible & Infrastructure](#ansible--infrastructure) (2 entries)
 - [LLM Infrastructure](#llm-infrastructure) (3 entries)
-- [Desktop & Home](#desktop--home) (15 entries)
+- [Desktop & Home](#desktop--home) (16 entries)
 - [Applications](#applications) (13 entries)
 
 ---
@@ -526,6 +526,15 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   clean stop (the pod had `terminationGracePeriodSeconds: 1`, now 60 s). Prefer point entries over time
   ranges for schedules of devices with physical side effects (the bedroom cover re-opened twice on
   2026-11-18). See `docs/troubleshooting/home-assistant-restarts.md`
+
+- Heat-pump telemetry dead but the process and MQTT TCP look alive: GoHeishaMon on `cz-taw1b.iot.grigri`
+  (the CZ-TAW1B module, **not** a `heishamon` host) hung on its PL2303 USB-serial read for ~51 h
+  (2026-11-29). Decisive signs: `/proc/<pid>/stat` `utime` not advancing and no live
+  `panasonic_heat_pump/#` payload (retained `LWT Offline`), even with `ESTABLISHED` MQTT. The climate
+  write-failure alerts stayed quiet through the vacation hold, so nothing caught it. Recover with
+  `/etc/init.d/goheishamon restart` or `reboot` (a wedged PL2303 survives a restart). Now alerted by
+  `BatteryOptimizerHeatPumpTelemetryStale`. See
+  `docs/troubleshooting/goheishamon-hang-climate-telemetry.md`
 
 ## Applications
 
