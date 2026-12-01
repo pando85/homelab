@@ -51,6 +51,34 @@
   annotations:
     summary: heat-pump writes are failing ({{ $labels.reason }})
     description: '{{ $value | printf "%.0f" }} write attempt(s) failed with {{ $labels.reason }} in the last 30 minutes. readback_timeout: check the "Set heatmode" / "Set Z1 Heat Temperature" automations and HeishaMon MQTT (sensor.aquarea_mode, sensor.aquarea_z1_heat_request_temperature).'
+- alert: BatteryOptimizerHeatPumpTelemetryStale
+  # Root-cause alert for a dead GoHeishaMon bridge. On 2026-11-29 it hung on the PL2303 serial read
+  # and published nothing for ~51 h; the write-failure alerts above stayed quiet through the vacation
+  # hold (the actuator was not writing), so nothing caught it. The water-circuit sensors refresh every
+  # couple of minutes while the bridge is alive; if even the FRESHEST of them is older than 30 min the
+  # bridge is dead. The shelly grid meter is a reliably-fresh HA feed: requiring it fresh isolates a
+  # heat-pump-bridge fault from a whole-Home-Assistant outage (which has its own alerts). Reads hass_*
+  # from the long-term Prometheus, so it fires even when the optimizer service is down.
+  expr: |
+    (
+      min(time() - hass_last_updated_time_seconds{entity=~"sensor.aquarea_outlet_temperature|sensor.aquarea_inlet_temperature|sensor.aquarea_pump_flow|sensor.aquarea_outside_ambient_temperature"}) > 1800
+    )
+    and on ()
+    (time() - hass_last_updated_time_seconds{entity="sensor.shellyem_main_channel_1_power"} < 300)
+  for: 5m
+  labels:
+    severity: warning
+  annotations:
+    summary: heat-pump telemetry (GoHeishaMon) is stale
+    description: |
+      No Aquarea water-circuit sensor has updated for {{ $value | humanizeDuration }} while Home
+      Assistant is otherwise live. The GoHeishaMon bridge on cz-taw1b.iot.grigri has likely hung
+      (it did on 2026-11-29, blocking the climate observer and every heat-pump write for ~51 h).
+      SSH in and check `logread | grep goheishamon` and the MQTT `panasonic_heat_pump/main/Status`
+      topic; recover with `/etc/init.d/goheishamon restart`, or `reboot` the module if the PL2303
+      serial adapter is wedged. Climate control falls back to the safe heating state meanwhile, so
+      this is extra kWh / no optimal plan, not a cold house. Runbook:
+      docs/deployment/battery-optimizer.md#live-climate-control.
 - alert: BatteryOptimizerClimateNotDirectMode
   # Heating is wanted but sensor.aquarea_heating_mode is not 1 (curve mode, or unavailable): the
   # same command would mean a shift of -5..+5 K, so no water target is written. The mode is an
