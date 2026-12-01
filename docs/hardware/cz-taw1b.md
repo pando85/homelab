@@ -128,6 +128,28 @@ flow, ed25519, algorithm provisional until the on-device verifier is chosen):
 (entry: passphrase on line 1, OpenSSH private key, public key on the last line;
 fingerprint `SHA256:dnfvWMIApqkeSqFnEjK7c8ZsK9jo7uydaNMvB4ZOHGM`).
 
+## Physical Recovery and Provisioning (measured 2026-12-01)
+
+Button combos (`/usr/bin/check_buttons.sh`, GPIO 0/1/16; press levels per script):
+
+| Reset | WPS | Check | LED | Action |
+|-------|-----|-------|-----|--------|
+| pressed | – | pressed | yellow | restart GoHeishaMon |
+| – | pressed | pressed | blue | mount USB, connect Wi-Fi from `settings.txt` |
+| pressed | pressed | pressed | green | **restore root password to factory default** (`/root/pass.sh`, public in the repo) |
+| pressed | pressed | – | red | **firmware side switch** (`fwupdate sw`) + reboot |
+
+- `fwupdate` (no args) prints status incl. active side; `fwupdate sw` switches; physical A/B
+  recovery exists independent of the OS. UART `ttyS0` 115200 + u-boot TFTP is the last resort.
+- USB provisioning: `usb_mount.sh` powers GPIO 11, mounts `/dev/sda1`, reads `settings.txt`;
+  polled every 5 min by the Go config-update loop (the log-flood source).
+- **Security findings**: dropbear has `PasswordAuth on` + `RootPasswordAuth on` and the root
+  password is set — likely the shared factory default restorable by the green combo.
+  uhttpd listens on 0.0.0.0:80/:443 (LuCI, 1024-bit self-signed cert). Device firewall:
+  lan input ACCEPT / wan REJECT — exposure is controlled upstream by pfSense IoT-VLAN rules.
+- Replacement design (restricted MQTT admin, key-only SSH, hardened USB, removal sequencing
+  for OSCommand): `pando85/GoHeishaMon` `docs/recovery-access.md` (PR #17, merged).
+
 ## Testing Policy for the Migration
 
 - This unit is **production and read-only**: telemetry observation, soak monitoring
