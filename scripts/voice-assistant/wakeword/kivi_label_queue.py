@@ -664,7 +664,9 @@ def write_plan(root, live_rows, new_rows, autos, plan_path, key_path, queued=())
             day, ev = madrid(L.detection_epoch(r))
             items.append(_plan_item("live", ref, "P2", r["device"], r["utc"], split_of(day), str(int(ev))))
     score = {r["id"]: row_score(r) for r in new_rows} | {q["ref"]: q.get("score", 0.0) for q in queued}
-    items.sort(key=lambda it: plan_key(it, score.get(it["ref"], 0.0)))
+    why_by = {(k["kind"], k["ref"]): k["why"] for k in keys}
+    items.sort(key=lambda it: plan_key(it, score.get(it["ref"], 0.0),
+                                       why_by.get((it["kind"], it["ref"]), "") if it["kind"] == "live" else ""))
     plan = old_plan + [it for it in items if (it["kind"], it["ref"]) not in have]
     for i, it in enumerate(plan, 1):
         it["order"] = str(i)
@@ -781,16 +783,25 @@ def row_score(r):
     return current_score(row_peaks(r))
 
 
-def plan_key(it, score=0.0):
-    """Order of the plan: tier; inside P3 (and PC, which sits in it) the p3_order key: even (train) days first, then the
-    band of `score` (the current heads' max: confusing first, v5-only last), then the block (c3-b evenings, c3-a
-    evenings, c3-b days, c3-a days), then the highest score first; P1, P2 and P4 by time. PC is block 2.5, after the
-    c3-b days and before the c3-a days of its band."""
-    tier = TIERS.index(it["tier"])
-    if it["tier"] not in ("P3", "PC"):
-        return (tier, False, 0, 0, 0.0, it["utc"])
-    block = 2.5 if it["tier"] == "PC" else (0 if it["evening"] == "1" else 2) + (0 if it["device"] == "c3-b" else 1)
-    return (TIERS.index("P3"), it["split"] != "train", band_of(score), block, -score, it["utc"])
+def plan_key(it, score=0.0, why=""):
+    """Order of the plan by labelling value (owner decision 2026-12-03, K-113): the few prerequisites first (P0
+    cleaning when few, P1 fair-comparison events), then TRAIN-split material before any test-split material, because
+    only train-split labels change the next model. Inside train: potential positives (P2 live clips the autolabel
+    called `true`, why="call"), then the hard P3 windows and PC cleaning by confusion (band of the current heads'
+    max, c3-b evenings first, v5-only last), then the remaining P2 live clips, then P4. Inside test: P2 live clips
+    (they confirm the gate's calls and false wakes), then P3 windows by confusion, then P4. `score` is the
+    current-heads max of a window; `why` is the key's reason for a live clip."""
+    tier = it["tier"]
+    if tier in ("P0", "P1"):
+        return (0, 0, TIERS.index(tier), 0, 0, 0.0, it["utc"])
+    split = 0 if it["split"] == "train" else 1
+    if tier == "P2":
+        cls = 0 if (split == 0 and why == "call") else (2 if split == 0 else 0)
+        return (1, split, cls, 0, 0, 0.0, it["utc"])
+    if tier in ("P3", "PC"):
+        block = 2.5 if tier == "PC" else (0 if it["evening"] == "1" else 2) + (0 if it["device"] == "c3-b" else 1)
+        return (1, split, 1, band_of(score), block, -score, it["utc"])
+    return (1, split, 3, 0, 0, 0.0, it["utc"])                      # P4
 
 
 def cmd_reorder(a):
@@ -801,6 +812,8 @@ def cmd_reorder(a):
     root = Path(a.dataset_root).expanduser()
     plan_path = root / "labelq" / "plan.csv"
     plan = read_csv(plan_path, PLAN_FIELDS)
+    key_path = root / "labelq" / "key.csv"
+    why_by = {(k["kind"], k["ref"]): k["why"] for k in read_csv(key_path, KEY_FIELDS)} if key_path.exists() else {}
     win = {r["id"]: r for r in L.read_miss_table(root / "live-misses" / TABLE)}
     moments = json.loads((WORK / "moments.json").read_text())["moments"] if (WORK / "moments.json").exists() else []
     by_dev = defaultdict(list)
@@ -817,7 +830,8 @@ def cmd_reorder(a):
         for h, v in (near["scores"].items() if near else ()):
             sc[h] = max(sc.get(h, 0.0), v)
         return current_score(sc)
-    plan.sort(key=lambda it: plan_key(it, score(it)))
+    plan.sort(key=lambda it: plan_key(it, score(it),
+                                      why_by.get((it["kind"], it["ref"]), "") if it["kind"] == "live" else ""))
     for i, it in enumerate(plan, 1):
         it["order"] = str(i)
     backup(plan_path)

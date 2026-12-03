@@ -167,8 +167,13 @@ def test_build_plan_queue_and_report(tmp_path, monkeypatch):
     with open(root / "labelq" / "key.csv", newline="") as f:
         key = {(k["kind"], k["ref"]): k for k in csv.DictReader(f)}
     assert "auto_label" not in plan[0] and "audit" not in plan[0]                        # the plan is blind
-    tiers = [p["tier"] for p in plan]
-    assert tiers == sorted(tiers, key=Q.TIERS.index)
+    # K-113 value order: the train-split potential positive (the auto `true` call) first, the hard windows next,
+    # the uncertain live clip after them; every train-split item precedes any test-split item.
+    assert plan[0]["ref"] == "Kiwi/0" and plan[0]["tier"] == "P2"
+    assert plan[-1]["ref"] == "Kiwi/3"
+    assert [p["tier"] for p in plan].count("P3") == 3
+    splits = [p["split"] for p in plan]
+    assert splits == sorted(splits, key=lambda s: s != "train")
     owner_refs = {p["ref"] for p in plan}
     assert {"Kiwi/0", "Kiwi/3"} <= owner_refs and "Kiwi/2" not in owner_refs           # call + uncertain; owner kept
     assert table[1]["id"] in owner_refs and table[3]["id"] in owner_refs                 # attempt, unclear
@@ -213,11 +218,26 @@ def test_plan_key_orders_p3_tiers_and_pc():
              (_item("P3", "c3-b", "1", "train", "f"), 0.2),                       # v5-only: last of the train items
              (_item("PC", "c3-b", "0", "train", "g"), 0.95)]
     got = [x["utc"] for x, s in sorted(items, key=lambda xs: Q.plan_key(*xs))]
-    # P1; train: band 0 (g PC block 2.5 before b c3-a day), band 1 (e), band 2 (d), band 3 (f); then test (c); P4
-    assert got == ["z", "g", "b", "e", "d", "f", "c", "a"]
+    # P1; train: band 0 (g PC block 2.5 before b c3-a day), band 1 (e), band 2 (d), band 3 (f), P4 train (a);
+    # then the test-split P3 (c): train material always precedes test material (K-113)
+    assert got == ["z", "g", "b", "e", "d", "f", "a", "c"]
     pc = [(_item("PC", "c3-b", "0", "train", "p"), 0.8), (_item("P3", "c3-b", "0", "train", "q"), 0.8),
           (_item("P3", "c3-a", "0", "train", "r"), 0.8), (_item("P3", "c3-a", "1", "train", "s"), 0.8)]
     assert [x["utc"] for x, s in sorted(pc, key=lambda xs: Q.plan_key(*xs))] == ["s", "q", "p", "r"]
+
+
+def test_plan_key_value_order_train_before_test_and_calls_first():
+    # K-113: train-split material before test-split; inside train, potential positives (why="call") then the hard
+    # windows then the remaining live clips; inside test, live clips before the test windows.
+    live_call_train = ({"tier": "P2", "device": "c3-b", "evening": "1", "split": "train", "utc": "a"}, 0.0, "call")
+    live_unc_train = ({"tier": "P2", "device": "c3-b", "evening": "1", "split": "train", "utc": "b"}, 0.0, "uncertain")
+    win_train = ({"tier": "P3", "device": "c3-b", "evening": "1", "split": "train", "utc": "c"}, 0.95, "")
+    live_call_test = ({"tier": "P2", "device": "c3-b", "evening": "1", "split": "test", "utc": "d"}, 0.0, "call")
+    win_test = ({"tier": "P3", "device": "c3-b", "evening": "1", "split": "test", "utc": "e"}, 0.99, "")
+    p1 = ({"tier": "P1", "device": "c3-a", "evening": "0", "split": "test", "utc": "z"}, 0.0, "")
+    got = [x[0]["utc"] for x in sorted([live_call_test, win_test, live_unc_train, win_train, live_call_train, p1],
+                                       key=lambda xs: Q.plan_key(*xs))]
+    assert got == ["z", "a", "c", "b", "d", "e"]
 
 
 def _plan_from(root, cands):
