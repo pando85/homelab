@@ -42,7 +42,7 @@ app-template:
               cpu: 10m
               memory: 350Mi
             limits:
-              memory: 1Gi
+              memory: 2Gi
 
     appdaemon:
       annotations:
