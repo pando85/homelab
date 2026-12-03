@@ -31,20 +31,21 @@
       forced. Check the room temperatures and the heat pump (sensor.aquarea_mode, errors), and that
       the forced heating actually raises them.
 - alert: BatteryOptimizerClimateVacationLateWarmup
-  # The phase is ready (comfort due 2 h before Return) but a comfort floor override still fires:
-  # the planned warm-up did not reach comfort in time and the floor override is catching up.
-  expr: |
-    (battery_optimizer_climate_vacation_phase{phase="ready"} == 1)
-    and on () (increase(battery_optimizer_climate_actuator_floor_overrides_total[15m]) > 0)
+  # The phase is ready (comfort due 2 h before Return) but a room is below its return comfort (the
+  # day minimum when Return is at an edge of the day window, else the floor; optimizer >= 0.22).
+  # The gauge is 0 outside the ready phase. The first vacation's hall-kitchen was 1.6 K short of
+  # its 24.5 degC day minimum and the old floor-override rule stayed silent.
+  expr: max by (room) (battery_optimizer_climate_vacation_return_shortfall_kelvin) > 0.5
+  for: 15m
   labels:
     severity: warning
   annotations:
-    summary: the vacation warm-up was late, the house was not at comfort 2 h before Return
+    summary: "vacation warm-up late: {{ $labels.room }} is {{ $value | printf \"%.1f\" }} K below its return comfort"
     description: |
-      The vacation phase is ready but a comfort floor override started in the last 15 minutes: a
-      room was below its floor at the time comfort should have been back. The floor override is
-      catching up. Compare the warm-up start (sensor.climate_optimizer_vacation_warm_up_start) with
-      the room temperatures to tune the warm-up.
+      The vacation phase is ready (2 h before Return) and {{ $labels.room }} has been more than
+      0.5 K below its return comfort for 15 minutes: the planned warm-up did not reach it in time.
+      Compare the warm-up start (sensor.climate_optimizer_vacation_warm_up_start) with the room
+      temperatures; a repeated shortfall means the model's warm-up response needs recalibration.
 - alert: BatteryOptimizerClimateVacationInvalid
   # Leave and Return are set but rejected (Return not after Leave, in the past, or longer than
   # 60 days): the house is heated normally, which the owner may not expect while away.

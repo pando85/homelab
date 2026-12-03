@@ -715,7 +715,8 @@ Comfort is back 2 h before Return. Hot water (AppDaemon `dhw_control`) is not af
   mode exports its series): `ClimateVacationHold` (no usable plan while away: heating off with the
   12 degC guard only, normal safe state from 48 h before Return), `ClimateVacationGuard` (critical,
   a room below the 12 degC building guard, heating forced), `ClimateVacationLateWarmup` (phase
-  `ready` but a floor override fires: comfort was not back 2 h before Return),
+  `ready` and a room more than 0.5 K below its return comfort for 15 min, from
+  `battery_optimizer_climate_vacation_return_shortfall_kelvin{room}`, optimizer >= 0.22),
   `ClimateVacationInvalid` (dates set but rejected, so the house is heated normally) and
   `HomeTooCold` (critical, a thermostat below 12 degC for 30 min, from the `hass_*` series, so it
   fires without the service too). All but `HomeTooCold` carry the `BatteryOptimizer` prefix.
