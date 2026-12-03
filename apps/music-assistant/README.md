@@ -3,6 +3,11 @@
 GitOps deployment of [Music Assistant](https://www.music-assistant.io/installation/)
 for Home Assistant voice control and three-room music playback.
 
+**Status (2026-12-03):** deployed and commissioned — Navidrome connected (Open Subsonic),
+HA integration loaded, the living-room Echo Dot plays over Sendspin (auto-paired via HA).
+TVs pending mDNS reflection. Full record:
+[voice and multiroom plan](../../docs/deployment/home-assistant-voice-multiroom.md).
+
 ## Scope and decisions
 
 - Pin Music Assistant to the stable `2.10.9` container digest. Do not use
@@ -48,7 +53,7 @@ for Home Assistant voice control and three-room music playback.
 
 ```sh
 kubectl -n music-assistant get pods,pvc,svc,httproute
-kubectl -n music-assistant logs music-assistant-main-0 -c main --tail=100
+kubectl -n music-assistant logs music-assistant-0 -c main --tail=100
 kubectl -n music-assistant port-forward svc/music-assistant 8095:8095
 # Open http://127.0.0.1:8095 to diagnose the UI without DNS/mDNS assumptions
 ```

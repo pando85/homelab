@@ -68,7 +68,11 @@ are not assumed accessible even on rooted webOS devices.
 ports / direct 8095 access policy and ZFS volume placement. ArgoCD currently
 auto-syncs `apps/*`; merging creates the service without extra approval.
 
-### Phase B — audio discovery and onboarding (manual validation)
+### Phase B — audio discovery and onboarding (partially done 2026-12-03)
+
+Done: Navidrome provider, HA integration, Echo Dot as a Sendspin player with verified
+playback and voice control (see the commissioning record below). Pending: the TVs, which
+need mDNS/SSDP crossing VLANs first.
 
 1. On `prusik`: check `ss -lntup` for 8095/8097 collisions;
    verify mDNS advertisements for LG C3 and office TV, with VLAN mapping
@@ -147,18 +151,73 @@ Do not migrate the stable MA database to a beta image in place.
 
 ## Verification checklist
 
-- [ ] ArgoCD sync succeeded and PVC is bound to `prusik`
-- [ ] `GET /` from the Service and the protected UI route is healthy
-- [ ] No unrelated process occupied TCP 8095/8097; correct advertised host IP
-- [ ] Navidrome Open Subsonic search works; credentials stored outside Git
-- [ ] LG C3 plays from Music Assistant and handles screen-off test
-- [ ] Office TV model/protocol discovered and playback validated
-- [ ] HA Music Assistant integration installed and players assigned to areas
+- [x] ArgoCD sync succeeded and PVC is bound to `prusik` (2026-12-03)
+- [x] `GET /` from the Service and the protected UI route is healthy (302 → Kanidm)
+- [x] No unrelated process occupied TCP 8095/8097; correct advertised host IP (`base_url: auto` → 192.168.192.3)
+- [x] Navidrome Open Subsonic search works; credentials stored outside Git
+- [ ] LG C3 plays from Music Assistant and handles screen-off test (blocked: mDNS across VLANs, see below)
+- [ ] Office TV model/protocol discovered and playback validated (same blocker)
+- [x] HA Music Assistant integration installed and players assigned to areas (Echo Dot; TVs pending)
 - [ ] ESPHome config/compile passed for kitchen and firmware flashed via USB
 - [ ] Hardware mute, Spanish Assist commands, timer, music and TTS pass
-- [ ] No unintended LAN/WAN exposure; 8095/8097 firewall reviewed
+- [x] No unintended LAN/WAN exposure; 8095/8097 firewall reviewed (no pfSense change was needed for the Dot)
 - [ ] Volume persistence and media playback recover after pod restart
 - [ ] Optional multiroom grouping meets measured drift requirements
+
+## Commissioning record (2026-12-03)
+
+What was actually configured (all through the apps' own APIs, i.e. the same state the UIs
+write; nothing here is in git except this record):
+
+| Where | What | Credential location |
+|---|---|---|
+| MA | Admin user `agil`, onboarding completed | `pass web/music-assistant.internal.grigri.cloud` |
+| MA | Long-lived token "Home Assistant" (used by the HA integration) | stored in HA's config entry `.storage` |
+| MA | Open Subsonic provider `opensubsonic--7DnhAuYm` → Navidrome | dedicated Navidrome user below |
+| MA | `hass` provider → `http://home-assistant-hass.home-assistant.svc.cluster.local:8123` | HA long-lived token "Music Assistant", stored in MA's DB |
+| MA | Sendspin provider: `manual_discovery_ip_addresses: ["192.168.86.210:28928"]` | — |
+| Navidrome | Non-admin user `music-assistant` (no library/file changes) | `pass personal/services/navidrome-ma` |
+| HA | `music_assistant` config entry → `http://music-assistant.music-assistant.svc.cluster.local:8095` | MA long-lived token above |
+| HA | MA device "Echo Dot 5 6cea3d" → area `living_room`; `media_player.echo_dot_5_6cea3d` exposed to Assist | — |
+
+**Verified end-to-end:** a track searched from Navidrome played on the Echo Dot over Sendspin
+(play → pause/stop → resume via the Spanish voice intent "pon música" with the Dot's device
+context). Audio streams Navidrome → MA → player on demand; MA's whole `/data` was 4.6 MB
+after the catalog sync — no music is copied or stored.
+
+### Gotchas hit (details in the pitfall index)
+
+- **Open Subsonic setup flow**: `baseURL` must be scheme+host **without** the port; put the
+  port in the separate `port` field, or the provider appends its default (`:443`) to the URL.
+- **Track sync aborts on untagged files**: Navidrome groups them under a virtual
+  "[Unknown Album]" whose id `getAlbum` cannot resolve (error 70); MA's opensubsonic provider
+  (2.10.9 through 2.10.15 and dev) lets that `MediaNotFoundError` abort the whole track sync.
+  Artists/albums/playlists/radio sync fine; **search and playback are unaffected** (they query
+  the provider live). Our library has one such file: "F.Liszt Mazeppa.mp3" (song id
+  `5PMGkYEJDicUx5lyIxfeRX`). Fix = tag artist/album on that file (owner's data, not touched),
+  or an upstream MA fix using `report_skipped_sync_item`.
+- **Sendspin across VLANs**: the Dot (192.168.86.x) cannot see MA's mDNS on prusik
+  (192.168.192.x). The Sendspin provider's *Manual IP addresses for discovery* takes
+  `<echo-ip>:28928` — **with the port**: a bare address means Sendspin's default 8928, which
+  is not the Echo's. Auto-pairing then works with HA 2026.11 + MA ≥ 2.10.9: the `hass` provider
+  receives the pairing token from HA and pairs the client without user interaction.
+- **HA config flow, headless**: the `music_assistant` flow's external `auth` step accepts the
+  MA long-lived token directly: `POST /api/config/config_entries/flow/<flow_id>` with
+  `{"code": "<token>"}` (that is what the browser redirect carries). HA long-lived tokens are
+  created with websocket `auth/long_lived_access_token` (no `/create` suffix).
+- **Service names follow controller names**: `home-assistant-hass` (not `home-assistant`) and
+  `music-assistant` (not `music-assistant-main`); the pod is `music-assistant-0`.
+
+### Open follow-ups
+
+1. **TVs as MA players** (192.168.76.11/.12): AirPlay and DLNA providers have **no manual-IP
+   option**, so discovery needs mDNS/SSDP reflection on pfSense between VLAN 76 and prusik's
+   VLAN — a network change requiring owner approval; not done. (Chromecast has manual IPs but
+   the C3 does not speak it.) The TVs keep their existing ESPHome satellite media players.
+2. **Tag the one untagged file** (or upstream fix) to complete the track catalog sync.
+3. Kitchen ReSpeaker (Phase C) still needs hardware flashing; its Sendspin client would use
+   the same manual-discovery pattern.
+4. Pod-restart persistence check (accounts/queues on the PVC) not yet exercised.
 
 ## References
 

@@ -16,7 +16,7 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 - [Ansible & Infrastructure](#ansible--infrastructure) (2 entries)
 - [LLM Infrastructure](#llm-infrastructure) (3 entries)
 - [Desktop & Home](#desktop--home) (17 entries)
-- [Applications](#applications) (13 entries)
+- [Applications](#applications) (14 entries)
 
 ---
 
@@ -630,3 +630,13 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   `docs/troubleshooting/mcp-firecrawl-egress-regression.md`. The live SSRF check never ran. Re-land only
   with deny/CT/capture evidence, a single-workload canary, and the probe shape proven on this cluster
   before the policy attaches.
+
+- Music Assistant (hostNetwork on prusik): Open Subsonic setup wants `baseURL` without port
+  (separate `port` field); track sync aborts wholesale on Navidrome's virtual "[Unknown Album]"
+  (untagged files, `getAlbum` error 70) — search/playback still work, fix the tags or wait for
+  an upstream `report_skipped_sync_item` fix. Cross-VLAN Sendspin players need the provider's
+  *Manual IP addresses for discovery* as `<ip>:28928` for hassmic Echos (bare IP means the wrong
+  default port 8928); auto-pairing needs MA's `hass` provider (HA 2026.11 + MA ≥ 2.10.9). AirPlay/
+  DLNA have no manual-IP option: TVs on another VLAN need pfSense mDNS reflection first. Headless
+  HA adoption: POST `{"code": <MA long-lived token>}` to the flow's external `auth` step.
+  Commissioning record and pass paths: `docs/deployment/home-assistant-voice-multiroom.md`
