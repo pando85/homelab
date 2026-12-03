@@ -704,14 +704,14 @@ the optimizer switches `input_boolean.appdaemon_dhw_enable` (the AppDaemon `dhw_
 AppDaemon control forces no hot-water cycles and the heat pump keeps the tank on its own control (about
 1.5 kWh of electricity a day in an empty house). Rules: one write per edge (a manual toggle during the trip
 sticks: switched back on by hand, the optimizer lets go); a helper that is already off at Leave is the owner's and is
-never switched on; a cancel, a rejected window or a moved window switches it on at once; a restart mid-trip neither
+never switched on; a later Return with the same Leave keeps it off until the new `ready_at`, and a cancel, a rejected window (dates being edited, one helper unknown) or a moved start switches it on only after 30 min (`climate_shadow.vacation.dhw_switch.debounce_minutes`), so editing the dates mid-trip never heats the tank for the rest of the trip; a restart mid-trip neither
 repeats the off nor forgets the on (state file `service/v1/state/climate_dhw_switch.json` in the data volume). It
 writes only while the actuator may write (`climate_actuation.mode: live` and the select `live`; with the select
 `shadow` the gauge `battery_optimizer_climate_vacation_dhw_switch_intended` shows what it would do). The helper
 needs nothing new in Home Assistant (the `battery-optimizer-live` user already calls services on `input_*`
 helpers). Roll back by `climate_shadow.vacation.dhw_switch.enabled: false` in `files/service-overrides.yaml`
 (base default `true`). `BatteryOptimizerClimateVacationDhwSwitchStuck` fires when the switch is still
-owed 30 min after `ready_at` or after a cancel.
+owed 45 min after `ready_at` or after a cancel.
 
 - **Status:** `sensor.climate_optimizer_vacation_phase` (`none`, `scheduled`, `away`, `recovery`,
   `ready`; attributes `start`, `end`, `ready_at`, `recovery_start`, `guard_c`, `invalid_reason`),
