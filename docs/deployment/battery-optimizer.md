@@ -608,7 +608,8 @@ operating mode (`input_select.heishamon_heatmode`, `Heat+DHW` or `DHW`) and the 
 `ha_guard` allowlist and the same live token as the battery. It is independent of the battery's `mode`:
 `climate_actuation.mode: shadow | dry_run | live` in `files/service-overrides.yaml`: `live` since the
 switch (owner's go, see the change log); before it the key was absent (base default `shadow`, no climate
-actuator and no climate write path). DHW stays with AppDaemon `dhw_control`; the optimizer never writes it.
+actuator and no climate write path). DHW stays with AppDaemon `dhw_control`; the optimizer never writes it
+beyond switching that control's enable helper off during a vacation ([hot water](#climate-vacation-mode)).
 The legacy AppDaemon `climate_control` is retired and archived in
 `apps/home-assistant/appdaemon/archive/climate_control/` (its README says how to restore it).
 
@@ -695,7 +696,22 @@ v1: the owner sets **Leave** and **Return** (`input_datetime.climate_vacation_st
 dashboard. The optimizer only reads them and plans the absence and the warm-up itself; no Home
 Assistant automation acts on them. The window is valid when Return is after Leave and in the future,
 at most 60 days; invalid or missing means normal comfort (the reason is shown on the dashboard).
-Comfort is back 2 h before Return. Hot water (AppDaemon `dhw_control`) is not affected in v1.
+Comfort is back 2 h before Return.
+
+**Hot water:** from the first optimizer release after 0.22.0 ([ADR-0010 amendment 2026-12-03](https://github.com/pando85/home-energy-optimizer/blob/main/docs/adr/0010-vacation-mode.md#amendment-2026-12-03-hot-water-switch))
+the optimizer switches `input_boolean.appdaemon_dhw_enable` (the AppDaemon `dhw_control` enable helper, `config/integrations/appdaemon_dhw.yaml`)
+**off at Leave and on at `ready_at`**, so the owner no longer toggles it by hand before a trip. With it off the
+AppDaemon control forces no hot-water cycles and the heat pump keeps the tank on its own control (about
+1.5 kWh of electricity a day in an empty house). Rules: one write per edge (a manual toggle during the trip
+sticks: switched back on by hand, the optimizer lets go); a helper that is already off at Leave is the owner's and is
+never switched on; a cancel, a rejected window or a moved window switches it on at once; a restart mid-trip neither
+repeats the off nor forgets the on (state file `service/v1/state/climate_dhw_switch.json` in the data volume). It
+writes only while the actuator may write (`climate_actuation.mode: live` and the select `live`; with the select
+`shadow` the gauge `battery_optimizer_climate_vacation_dhw_switch_intended` shows what it would do). The helper
+needs nothing new in Home Assistant (the `battery-optimizer-live` user already calls services on `input_*`
+helpers). Roll back by `climate_shadow.vacation.dhw_switch.enabled: false` in `files/service-overrides.yaml`
+(base default `true`). `BatteryOptimizerClimateVacationDhwSwitchStuck` fires when the switch is still
+owed 30 min after `ready_at` or after a cancel.
 
 - **Status:** `sensor.climate_optimizer_vacation_phase` (`none`, `scheduled`, `away`, `recovery`,
   `ready`; attributes `start`, `end`, `ready_at`, `recovery_start`, `guard_c`, `invalid_reason`),
@@ -1086,6 +1102,7 @@ site-specific). A version bump therefore changes one line and production values 
 
 | Date | Change |
 |------|--------|
+| 2026-12-03 | The first optimizer release after 0.22.0 switches `input_boolean.appdaemon_dhw_enable` off at Leave and on at `ready_at` (`climate_shadow.vacation.dhw_switch`, base default `true`; no override needed). Roll back with `enabled: false`. |
 | 2026-11-18 | `climate_actuation.mode: live` (ADR-0009, needs the owner's explicit go; the select `input_select.climate_optimizer_mode` stays the second key). `climate_control` retired and archived, `input_boolean.appdaemon_climate_enable` and `automation.appdaemon_climate_watchdog` removed. Roll back by the select, then reverting the switch PR. |
 | 2026-11-18 | `full_charge.mode: live` (owner decision): the service owns Omnibattery's weekly full charge; first run supervised. Shadow since 2026-11-04 (interrupted 2026-11-08 to 11-11). Roll back by deleting the key (base `shadow`). |
 | 2026-11-11 | The `planning.*`, `thermal.mode`, `load_following` and `full_charge.enabled` values were reverted to template defaults by the 0.16.0 re-vendor (2026-11-08 to 2026-11-11); restored on 2026-11-11 (owner request). `climate_shadow` was restored earlier. |

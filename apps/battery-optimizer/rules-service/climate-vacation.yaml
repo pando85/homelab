@@ -59,6 +59,26 @@
       The optimizer rejects the vacation window (reason {{ $labels.reason }}), so the house is heated
       to normal comfort. Fix Leave and Return on the Climate optimizer dashboard, or cancel the
       vacation (script.climate_vacation_cancel).
+- alert: BatteryOptimizerClimateVacationDhwSwitchStuck
+  # The optimizer switched the AppDaemon hot-water control off for the absence and owes the switch-on
+  # (first release after 0.22.0). Phase ready or none means the absence is over (ready_at passed, or the window
+  # was cancelled or ended), so a gauge still at 1 for 30 min is a switch-on that does not land (HA
+  # refuses or does not echo the helper, or the owner's select is not live): the control would stay off.
+  expr: |
+    battery_optimizer_climate_vacation_dhw_switch_off_by_optimizer == 1
+    and on() max(battery_optimizer_climate_vacation_phase{phase=~"ready|none"}) == 1
+  for: 30m
+  labels:
+    severity: warning
+  annotations:
+    summary: the hot-water control is still switched off after the vacation
+    description: |
+      The optimizer switched input_boolean.appdaemon_dhw_enable off at Leave and has not been able to
+      switch it back on 30 minutes after the absence ended (ready_at, a cancel or the end). Check
+      `/status` (climate_actuator.dhw_switch: retry_at, state_saved), the owner's select
+      (input_select.climate_optimizer_mode must be live for the optimizer to write) and
+      battery_optimizer_climate_vacation_dhw_switch_writes_total{result="failed"}; or switch the helper on
+      by hand (the optimizer then lets go).
 - alert: HomeTooCold
   # Independent of the optimizer: it reads the thermostats from Home Assistant's own metrics in the
   # same long-term Prometheus (like BatteryOptimizerClimateHeartbeatStale), so it fires even if the
