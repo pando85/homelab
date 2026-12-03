@@ -508,11 +508,13 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 
 - Kivi follow-up listening is a **punctuation heuristic**: HA sets `continue_conversation` only
   when the assistant reply ends in `?` (or `;`/`？`), and the satellite re-opens the mic without a
-  wake word only when that flag is set — an imperative clarification ("Dime qué prefieres")
-  closes the mic. Prompt rule strengthened with a negative example (2026-12-03); the fast model
-  can still slip, re-wake. Related: a spoken "Unexpected tool argument response: Expecting ','
-  delimiter" is the fast model emitting malformed tool-call JSON (the gateway forwards arguments
-  verbatim); retry. See `docs/troubleshooting/home-assistant-voice-followup-question-mark.md`
+  wake word only when that flag is set. An imperative clarification ("Dime qué prefieres") or a
+  question followed by an option list ending in `.` both close the mic. Live workaround (2026-12-03):
+  fold the options into the question so it ends in `?`; the fast model can still slip, re-wake.
+  Deterministic custom-agent design: `docs/voice-assistant/followup-continuation-design.md`. Related:
+  a spoken "Unexpected tool argument response: Expecting ',' delimiter" is the fast model emitting
+  malformed tool-call JSON (the gateway forwards arguments verbatim); retry. See
+  `docs/troubleshooting/home-assistant-voice-followup-question-mark.md`
 
 - Lovelace dashboards are UI-storage (`/config/.storage/lovelace.*`), not git, and break silently when
   an entity is renamed (the Climate dashboard pointed at non-existent `sensor.heishamon_*` for months).

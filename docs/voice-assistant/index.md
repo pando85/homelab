@@ -24,6 +24,9 @@ services. A third satellite since 2026-12-03 is the **Echo Dot 5** (hassmic port
   own-component options verified on a throwaway Home Assistant 2026.10.4 with
   `prefer_local_intents`, the Kiais streamed tool-call quirk, and the deployment (core `llama_cpp`,
   UI only, deployed 2026-11-05 as `conversation.fast`) and rollback steps.
+- [Follow-up continuation design](followup-continuation-design.md) (design reference, 2026-12-03):
+  why HA only keeps the mic open when a reply ends in `?`, the observed failure shapes, the live
+  fold-options prompt workaround, and the deterministic custom-agent design for the future build.
 - [Small local models](experiments/small-local-models.md): the GTX 1060 budget, small models as
   router, STT corrector and home agent, Whisper prompt, model size and CPU options, measured on
   synthetic Spanish audio; ranked additions in [Conversation agent design](conversation-agent.md).

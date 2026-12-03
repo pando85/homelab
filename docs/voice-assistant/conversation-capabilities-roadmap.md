@@ -1,7 +1,7 @@
 # Kivi conversation capabilities roadmap
 
-**Status:** proposal (documentation only; no deployment or model change approved)  
-**Date:** 2026-11-07  
+**Status:** proposal (documentation only; no deployment or model change approved)
+**Date:** 2026-11-07
 **Scope:** Home Assistant's conversational agent, external information access, natural spoken replies,
 latency feedback, and future memory. Audio front-end/wake-word work is tracked separately in
 [audio-pipeline-plan.md](audio-pipeline-plan.md) and the
@@ -152,6 +152,10 @@ simple commands keep the original fast path with no meaningful latency regressio
   a single clarifying question when needed, and explicit uncertainty for missing data.
 - [ ] Preserve `conversation_id` and the source satellite/area for follow-up turns;
   use room context to resolve ambiguous targets, without silently changing rooms.
+- [ ] Make follow-up continuation deterministic (HA only keeps the mic open when a reply ends in
+  `?`; the fast model lists options after its question and ends in `.`). Live workaround: fold
+  options into the question. Build spec for the custom agent:
+  [Follow-up continuation design](followup-continuation-design.md).
 - [ ] Verify tool-call streaming through Kiais and the HA core integration (including
   fragmented tool-call deltas) and tune final-answer segmentation for Piper.
 - [ ] Compare whole-response TTS vs sentence-chunked TTS on actual satellites:

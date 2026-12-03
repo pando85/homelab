@@ -6,7 +6,10 @@ Two symptoms observed on 2026-12-03 while asking the TV satellite (c3-b) to play
 
 1. **The conversation does not advance.** Kivi answers a music request with a clarifying
    question, but then does not listen for the answer — the user must say the wake word again.
-   The reply that failed was an imperative like *"Dime qué prefieres"*, with **no `?`**.
+   Two reply shapes cause it: an imperative like *"Dime qué prefieres"* (no `?` at all), and a
+   question **followed by an option list that ends in `.`** — e.g. *"¿Qué música te apetece
+   ahora? Tengo celta, clásica de Bach, … Eskorbuto."* The second shape still fails even though
+   it contains a question, because only the **last character** is checked.
 2. **A parse error is spoken aloud:** *"Error: Unexpected tool argument response: Expecting ','
    delimiter: line 1 column 102 (char 101)"* — heard as "unexpected argument delimiter".
 
@@ -42,6 +45,11 @@ grammatically commands, so the model can produce them while still "asking a ques
 The Kivi prompt **already** required `?`-terminated clarifying questions (added after two earlier
 observations of the same failure, see `docs/voice-assistant/kiais-integration.md`). The fast
 model simply slipped past the instruction. This is model reliability, not a missing mechanism.
+The habitual slip is **question first, then an option list ending in `.`** — so "don't enumerate
+options" prompt rules fight the model's natural behavior and lose; the working prompt instead
+folds the options *into* the question (see Fix). Full failure-mode catalog and the deterministic
+fix designed for a future custom agent:
+`docs/voice-assistant/followup-continuation-design.md`.
 
 Commercial assistants do not parse punctuation: they signal "keep listening" as **structured
 dialog state** (Alexa `shouldEndSession: false` + `Dialog.ElicitSlot`/`Delegate` directives,
@@ -87,17 +95,25 @@ so text-only checks need no audio and no satellite.
 
 ## Fix / Workaround
 
-**Applied 2026-12-03 (owner-approved live change):** strengthened the ambiguity rule in the
-`llama_cpp` "Fast" subentry prompt with an explicit negative example and the consequence:
+**Applied 2026-12-03 (owner-approved live changes), two iterations the same day:**
+
+1. First revision added a negative example (*"Nunca uses imperativos como «Dime qué
+   prefieres»"*) and the consequence. It fixed the imperative shape but **not** the
+   question-then-options shape: the model still replied *"¿Qué música te apetece ahora? Tengo
+   celta, clásica … Eskorbuto."* (ends `.`), so the mic closed again.
+2. Second revision (current) **folds the options into the question** instead of forbidding them,
+   which works with the model's habit rather than against it:
 
 ```text
-Si la petición es ambigua, contesta únicamente con una pregunta corta que acabe en «?», por ejemplo «¿En qué habitación?» o «¿Qué prefieres?». Nunca uses imperativos como «Dime qué prefieres»: sin el «?» final no se reabre el micrófono y no se oye la respuesta. No enumeres opciones ni añadas nada después.
+Si la petición es ambigua, responde con una sola pregunta corta que acabe en «?» y nada más. Si quieres ofrecer opciones, mételas dentro de la pregunta, por ejemplo «¿Qué música te apetece: celta, clásica o rock?» o «¿En qué habitación?». Nunca uses imperativos como «Dime qué prefieres» ni añadas una frase después de la pregunta: si el final no lleva «?», el micrófono se cierra y no se oye la respuesta.
 ```
 
 All other subentry fields unchanged (`chat_model: fast`, `llm_hass_api: [assist]`,
-`max_tokens: 300`, `temperature: 0.2`, `top_p: 1.0`, `recommended: false`). Verified text-only:
-*"¿Está encendida la luz?"* → *"¿En qué habitación?"* and *"Pon música"* → *"¿En qué habitación
-quieres que ponga música?"*, both `continue_conversation: true`.
+`max_tokens: 300`, `temperature: 0.2`, `top_p: 1.0`, `recommended: false`). Verified text-only
+after the second revision: *"¿Está encendida la luz?"* → *"¿En qué habitación?"* and *"Pon
+música"* → *"¿Qué música te apetece: celta, clásica o rock?"* — both end in `?`,
+`continue_conversation: true`. The music probe now folds the options into the question as
+intended.
 
 Headless application path (the prompt is UI-managed `.storage`, not git):
 
@@ -120,5 +136,7 @@ Headless application path (the prompt is UI-managed `.storage`, not git):
 - Do not "fix" this by making the satellite always listen after every reply: that is the
   false-wake exposure EXP-015/G4 exists to measure.
 
-See also: `docs/voice-assistant/kiais-integration.md` (prompt history, deployment, rollback),
-`docs/deployment/home-assistant-voice-multiroom.md` (TV satellite commissioning).
+See also: `docs/voice-assistant/followup-continuation-design.md` (failure-mode catalog and the
+deterministic custom-agent design for the future build), `docs/voice-assistant/kiais-integration.md`
+(prompt history, deployment, rollback), `docs/deployment/home-assistant-voice-multiroom.md` (TV
+satellite commissioning).
