@@ -34,6 +34,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import kivi_real_common as C  # noqa: E402
+
 RATE = 16000
 CHUNK = 1280
 WIN = 1760
@@ -41,8 +43,8 @@ FIRST_STEP = 24            # first step whose 16 embeddings all come from the pi
 REFRACTORY_S = 2.0
 TZ = ZoneInfo("Europe/Madrid")
 EVENING = (18, 24)
-DEFAULT_ONNX = ("/work/workspaces/kivi-wakeword/emb_s_melrow.onnx,"
-                "/work/workspaces/kivi-wakeword/src/openWakeWord/openwakeword/resources/models/embedding_model.onnx")
+DEFAULT_ONNX = (f"{C.kivi_home()}/emb_s_melrow.onnx,"
+                f"{C.kivi_home()}/src/openWakeWord/openwakeword/resources/models/embedding_model.onnx")
 
 
 def n_steps(n_samples):
