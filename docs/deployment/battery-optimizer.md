@@ -223,7 +223,7 @@ and the HA guard still refuses every service call but `weather.get_forecasts`. A
 | Input | Source |
 |---|---|
 | Room temperatures and setpoints (four thermostats), Aquarea outdoor sensor, outlet target, compressor frequency, heat / DHW / cool power consumed and produced, force-DHW switch, legacy AppDaemon enable and minimum hours, PVPC | long-term Prometheus (`hass_*` series), 30 days fetched at the first run and then incrementally |
-| `input_boolean.comfort_control_enable` (regime), `input_text.comfort_dhw_plan`, `input_boolean.comfort_away` | Home Assistant, through the existing read-only session; each may be absent. Until the comfort controller is deployed they do not exist and every record is regime `legacy` |
+| `input_boolean.comfort_control_enable` (regime), `input_text.comfort_dhw_plan` | Home Assistant, through the existing read-only session; each may be absent (the `comfort_away` helper and `climate_shadow.entities.away` were retired with the vacation mode, optimizer release after 0.22.0). Until the comfort controller is deployed they do not exist and every record is regime `legacy` |
 | Outdoor forecast | the service's own weather archive (`weather_forecasts/`, fetched at HH:05) |
 
 **Failure isolation.** A missing prior, site file or config, a Prometheus error or a solver failure is
@@ -720,6 +720,11 @@ Comfort is back 2 h before Return. Hot water (AppDaemon `dhw_control`) is not af
   `ClimateVacationInvalid` (dates set but rejected, so the house is heated normally) and
   `HomeTooCold` (critical, a thermostat below 12 degC for 30 min, from the `hass_*` series, so it
   fires without the service too). All but `HomeTooCold` carry the `BatteryOptimizer` prefix.
+
+**Model releases.** No shadow runs or waiting periods (owner, 2026-12-03): a new thermal or vacation
+model ships behind an app config switch and is used for the next real vacation; the follow-up analysis
+afterwards drives the next fix. Rollback is the config switch in `service-overrides.yaml`. Policy and safety
+nets: app repository ADR-0010, "Amendment 2026-12-03 (post-vacation plan)".
 
 ### Comfort helpers: persistence in two steps
 
