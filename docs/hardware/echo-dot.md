@@ -71,6 +71,14 @@ re-adopt) is only needed when a *previous* HA's key persists on the device.
 Debug over adb (USB soldered to the J9 test pads): `tail /data/local/hassmic/boot.log` —
 `client connected` / `voice assistant: subscribed` confirms the HA connection.
 
+**False-wake button**: `input_button.kivi_false_wake_echo_dot` on the voice assistant
+dashboard (same pattern as the TVs: press within 60 s of a mistaken wake; the automation in
+`config/integrations/kivi_false_wake.yaml` appends `<UTC time> echo_dot` to
+`/config/false_wake_labels.log`). Scoring-tool support is pending: `kivi_devices.json` has
+no echo-dot entry yet, and `kivi_real_common.source_label` would class it as `tv-*` — adding
+it needs a non-TV device class first (owner rule 2026-11-11: other devices are informational,
+never pooled with the TV gate).
+
 ## Updates
 
 The **OTA key** in pass (`update-key-base64`) is the setup-generated `secrets/update.key`:

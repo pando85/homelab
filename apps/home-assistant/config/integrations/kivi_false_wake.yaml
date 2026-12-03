@@ -1,5 +1,5 @@
-# False-wake labels. Press the button of the TV that just woke by mistake (no "oye Kivi" said), within
-# 60 s of the wake. One button per satellite so the label names the device without a guess.
+# False-wake labels. Press the button of the satellite that just woke by mistake (no "oye Kivi" said),
+# within 60 s of the wake. One button per satellite so the label names the device without a guess.
 # A press is stored twice:
 #   1. as the button's state (recorder database, only the recorder's retention: 10 days, the
 #      recorder has no purge_keep_days override and its volume is 6 Gi), and
@@ -15,6 +15,9 @@ input_button:
   kivi_false_wake_c3_b:
     name: False wake c3-b
     icon: mdi:ear-hearing-off
+  kivi_false_wake_echo_dot:
+    name: False wake echo-dot
+    icon: mdi:ear-hearing-off
 
 shell_command:
   kivi_false_wake_label: >-
@@ -29,6 +32,7 @@ automation:
         entity_id:
           - input_button.kivi_false_wake_c3_a
           - input_button.kivi_false_wake_c3_b
+          - input_button.kivi_false_wake_echo_dot
     condition:
       # A real press sets the state to "now". A state restored after a restart is old and is skipped.
       - condition: template
