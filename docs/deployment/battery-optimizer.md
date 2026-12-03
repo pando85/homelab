@@ -733,10 +733,11 @@ owed 45 min after `ready_at` or after a cancel.
   a room below the 12 degC building guard, heating forced), `ClimateVacationLateWarmup` (phase
   `ready` and a room more than 0.5 K below its return comfort for 15 min, from
   `battery_optimizer_climate_vacation_return_shortfall_kelvin{room}`, optimizer >= 0.22),
-  `ClimateVacationRecoverySlackLow` (while away, the optimizer's recovery check leaves less than 6 h
-  for 30 min before the latest warm-up start, `ready_at - 1.5 x` the fastest modelled warm-up, from
-  `battery_optimizer_climate_vacation_recovery_slack_hours`; `-Inf`: the return comfort is
-  unreachable in the model; silent until the optimizer release with the recovery check),
+  `ClimateVacationRecoveryLate` (while away, even full heating from now would reach the return
+  comfort after `ready_at`: `battery_optimizer_climate_vacation_recovery_margin_hours` below 0 for
+  15 min, the time left minus the fastest modelled warm-up with no safety factor; `-Inf`: unreachable
+  in the model; the planning slack with the 1.5 factor is normally negative before a planned
+  warm-up and is not alerted on; silent until the optimizer release with the margin),
   `ClimateVacationInvalid` (dates set but rejected, so the house is heated normally) and
   `HomeTooCold` (critical, a thermostat below 12 degC for 30 min, from the `hass_*` series, so it
   fires without the service too). All but `HomeTooCold` carry the `BatteryOptimizer` prefix.
