@@ -46,6 +46,24 @@
       0.5 K below its return comfort for 15 minutes: the planned warm-up did not reach it in time.
       Compare the warm-up start (sensor.climate_optimizer_vacation_warm_up_start) with the room
       temperatures; a repeated shortfall means the model's warm-up response needs recalibration.
+- alert: BatteryOptimizerClimateVacationRecoverySlackLow
+  # While away, every decision simulates the fastest warm-up to the return comfort with the plan's
+  # model and needs it to start by ready_at - 1.5 x that time (optimizer recovery check, ADR-0010
+  # amendment 2026-12-03). The slack is the time left until then; -Inf means the model cannot reach
+  # the return comfort at all. The gauge exists only in phases away and recovery.
+  expr: min(battery_optimizer_climate_vacation_recovery_slack_hours) < 6
+  for: 30m
+  labels:
+    severity: warning
+  annotations:
+    summary: "vacation warm-up slack low: {{ $value | printf \"%.1f\" }} h left"
+    description: |
+      The fastest modelled warm-up times the 1.5 safety factor no longer fits comfortably before
+      ready_at (2 h before Return): {{ $value | printf "%.1f" }} h of slack for 30 minutes (negative:
+      already late; -Inf: the return comfort is unreachable in the model, e.g. a thermostat setpoint
+      below it). Check the plan (warm-up start, the vacation.recovery_check block of
+      GET /climate/plan/summary), the room temperatures and the heat pump (sensor.aquarea_mode,
+      errors).
 - alert: BatteryOptimizerClimateVacationInvalid
   # Leave and Return are set but rejected (Return not after Leave, in the past, or longer than
   # 60 days): the house is heated normally, which the owner may not expect while away.
