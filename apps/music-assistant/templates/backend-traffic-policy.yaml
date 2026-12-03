@@ -1,0 +1,18 @@
+---
+# The UI websocket and long streams: PR #4704 carried nginx proxy-read-timeout 3600. nginx
+# timeouts are idle timeouts; `streamIdleTimeout` is the Envoy equivalent (never
+# `timeouts.request`, a total limit). `mergeType: StrategicMerge` keeps the gateway-wide
+# defaults (requestTimeout 0s) for the rest. Reference: docs/conventions/gateway-api-routes.md
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: music-assistant-internal-timeouts
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: music-assistant-internal
+  mergeType: StrategicMerge
+  timeout:
+    http:
+      streamIdleTimeout: 3600s

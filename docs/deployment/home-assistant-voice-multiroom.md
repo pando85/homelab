@@ -1,9 +1,11 @@
 # Home Assistant voice and multiroom — implementation plan
 
-**Status:** GitOps components implemented in branch
-`feat/home-assistant-voice-multiroom`. Physical onboarding and network/TV
-acceptance require access to the devices. This is not a claim of an already
-working household deployment.
+**Status:** merged to master (PR #4704, 2026-12-03) with follow-up fixes: the
+UI uses the Envoy Gateway HTTPRoute + Kanidm OIDC pattern (the cluster has no
+nginx IngressClass), and the PR's 45 s HA grace override was dropped in favour
+of master's existing 60 s `defaultPodOptions`. Physical onboarding and
+network/TV acceptance require access to the devices. This is not a claim of an
+already working household deployment.
 
 ## Baseline (audited 2026-11-01)
 
@@ -13,7 +15,7 @@ Source: `apps/home-assistant/values.yaml`,
 
 | Layer | Existing | Work in this PR |
 |---|---|---|
-| Home Assistant | 2026.10.4, PostgreSQL 17, persistent /config | 45s HA shutdown grace |
+| Home Assistant | 2026.10.4, PostgreSQL 17, persistent /config | None: master already has the 60 s shutdown grace |
 | STT | Wyoming Whisper large-v3-turbo, Spanish, CUDA | Reuse; latency benchmark later |
 | TTS | Wyoming Piper es_ES-sharvard-medium | Reuse |
 | Wake word | Wyoming OpenWakeWord (alexa) | Retain for other clients; ReSpeaker uses local micro_wake_word |
@@ -51,12 +53,14 @@ are not assumed accessible even on rooted webOS devices.
 ### Phase A — GitOps foundation (implemented)
 
 - Music Assistant StatefulSet, pinned stable image, host networking on
-  `prusik`, ClusterIP Service, internal OAuth2-protected UI Ingress.
+  `prusik`, ClusterIP Service, internal OIDC-protected UI HTTPRoute (Envoy
+  Gateway + Kanidm, `navidrome-users` group).
 - PVC and snapshots using existing ZFS/Argo patterns; no second library mount.
 - ReSpeaker XVF3800 kitchen firmware file with five upstream remote packages
   and matching `respeaker_ref` tag; Vault-backed Wi-Fi/API/OTA credentials.
 - Preserve existing /api/prometheus external ingress restriction on master.
-- Longer termination grace for Home Assistant only; do not change
+- Home Assistant shutdown grace: keep master's 60 s `defaultPodOptions`
+  (the PR's 45 s controller override was removed at merge); do not change
   AppDaemon/Whisper/Piper defaults.
 - Static CI for rendered Helm resources and ESPHome config invariants.
 
@@ -132,11 +136,11 @@ Do not migrate the stable MA database to a beta image in place.
 | Concern | Decision |
 |---|---|
 | MA in Kubernetes | Best-effort, hostNetwork on `prusik`; not upstream-supported |
-| UI access | Internal TLS + oauth2-proxy; same existing Navidrome user group |
-| Audio transports | Direct LAN IP/ports; never the Ingress or Kubernetes ClusterIP |
+| UI access | Internal TLS + Envoy Gateway OIDC (Kanidm); same existing Navidrome user group |
+| Audio transports | Direct LAN IP/ports; never the HTTPRoute or Kubernetes ClusterIP |
 | Discovery | mDNS/SSDP works only inside its L2 domain by default |
 | Cross-VLAN | Reflect selectively on pfSense *if needed*, allow stateful return traffic |
-| Direct host UI | Restrict via pfSense/host firewall: bypasses the Ingress auth |
+| Direct host UI | Restrict via pfSense/host firewall: bypasses the route auth |
 | Secrets | Dedicated Navidrome account, configured in MA UI; ESPHome secrets in Vault |
 | Storage | Dedicated RWO PVC, host pinned; no duplicating Navidrome music |
 | TV microphones | Not supported by assumption; separately researched experiment |
@@ -144,7 +148,7 @@ Do not migrate the stable MA database to a beta image in place.
 ## Verification checklist
 
 - [ ] ArgoCD sync succeeded and PVC is bound to `prusik`
-- [ ] `GET /` from the Service and the protected UI Ingress is healthy
+- [ ] `GET /` from the Service and the protected UI route is healthy
 - [ ] No unrelated process occupied TCP 8095/8097; correct advertised host IP
 - [ ] Navidrome Open Subsonic search works; credentials stored outside Git
 - [ ] LG C3 plays from Music Assistant and handles screen-off test

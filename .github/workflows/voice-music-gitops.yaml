@@ -34,7 +34,9 @@ jobs:
         run: |
           helm dependency build apps/music-assistant
           helm lint apps/music-assistant
-          helm template music-assistant apps/music-assistant > /tmp/music-assistant-rendered.yaml
+          helm template music-assistant apps/music-assistant \
+            --api-versions gateway.networking.k8s.io/v1/HTTPRoute \
+            > /tmp/music-assistant-rendered.yaml
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -52,7 +54,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install the same ESPHome version used in the homelab
-        run: pip install esphome==2026.10.0
+        run: pip install esphome==2026.11.1
       - name: Validate XVF3800 upstream packages with synthetic CI secrets
         run: |
           cat > apps/esphome/config/secrets.yaml <<'EOF'

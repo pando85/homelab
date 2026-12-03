@@ -1,6 +1,6 @@
 # ReSpeaker XVF3800 with XIAO ESP32-S3, kitchen voice satellite.
 # Upstream package dependencies and XMOS firmware use the SAME pinned tag.
-# ESPHome >= 2026.10.0 is required (dashboard: 2026.10.0).
+# ESPHome >= 2026.10.0 is required (dashboard: 2026.11.1).
 # We reuse the existing Vault-backed ESPHome secrets rather than duplicating
 # packages/connection.yaml: the upstream satellite already declares wifi/api/ota.
 substitutions:

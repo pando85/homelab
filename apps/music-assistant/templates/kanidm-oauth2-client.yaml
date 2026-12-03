@@ -1,0 +1,33 @@
+---
+# OIDC client for the Envoy Gateway SecurityPolicy. Reuses the existing `navidrome-users`
+# group (PR #4704 decision: the same people who use Navidrome). Kanidm only issues tokens to
+# the scope map group below. Pattern: docs/conventions/gateway-api-routes.md
+apiVersion: kaniop.rs/v1beta1
+kind: KanidmOAuth2Client
+metadata:
+  name: music-assistant
+spec:
+  kanidmRef:
+    name: kanidm
+    namespace: kanidm
+  displayname: music-assistant
+  origin: https://music-assistant.internal.grigri.cloud/
+  redirectUrl:
+    - https://music-assistant.internal.grigri.cloud/oauth2/callback
+  scopeMap:
+    - group: navidrome-users
+      scopes: [openid, profile, email]
+  # per-app claim for the SecurityPolicy authorization: small, unlike the `groups` scope, which
+  # lists every group of the person and overflowed the 4096 B `oidc-id-token` cookie
+  claimMap:
+    - name: access
+      joinStrategy: array
+      valuesMap:
+        - group: navidrome-users
+          values: [music-assistant]
+  preferShortUsername: true
+  strictRedirectUrl: true
+  # Envoy Gateway reads the client secret from the `client-secret` key
+  secretKeyAliases:
+    clientSecret:
+      - client-secret

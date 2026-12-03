@@ -42,14 +42,16 @@ def main():
     assert any(m["mountPath"] == "/data" for m in container["volumeMounts"])
     assert ("PersistentVolumeClaim", "music-assistant-data") in kinds
     assert ("SnapshotSchedule", "music-assistant-zfs-backups") in kinds
-    ingresses = [x for x in rendered if x and x.get("kind") == "Ingress"]
-    assert len(ingresses) == 1
-    ingress = ingresses[0]
-    assert ingress["spec"]["ingressClassName"] == "nginx-internal"
-    assert "auth-url" in " ".join(ingress["metadata"]["annotations"].keys())
-    assert "music-assistant.internal.grigri.cloud" in [
-        rule["host"] for rule in ingress["spec"]["rules"]
-    ]
+    routes = [x for x in rendered if x and x.get("kind") == "HTTPRoute"]
+    assert len(routes) == 1
+    route = routes[0]
+    assert route["metadata"]["name"] == "music-assistant-internal"
+    assert route["spec"]["parentRefs"][0]["name"] == "internal"
+    assert route["spec"]["parentRefs"][0]["namespace"] == "envoy-gateway"
+    assert "music-assistant.internal.grigri.cloud" in route["spec"]["hostnames"]
+    assert ("SecurityPolicy", "music-assistant-internal") in kinds
+    assert ("KanidmOAuth2Client", "music-assistant") in kinds
+    assert ("BackendTrafficPolicy", "music-assistant-internal-timeouts") in kinds
     services = [x for x in rendered if x and x.get("kind") == "Service"]
     assert len(services) == 1
     assert {p["port"] for p in services[0]["spec"]["ports"]} == {8095, 8097}
@@ -64,7 +66,7 @@ def main():
 
     ha = (ROOT / "apps/home-assistant/values.yaml").read_text()
     assert "location = /api/prometheus" in ha, "Existing metrics ingress block lost"
-    assert "terminationGracePeriodSeconds: 45" in ha
+    assert "terminationGracePeriodSeconds: 60" in ha
     print("voice/music GitOps assertions passed")
 
 
