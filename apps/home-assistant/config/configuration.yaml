@@ -18,6 +18,13 @@ lovelace:
       show_in_sidebar: true
       require_admin: false
       filename: gitops/voice_assistant_dashboard.yaml
+    music-assistant:
+      mode: yaml
+      title: Music
+      icon: mdi:music
+      show_in_sidebar: true
+      require_admin: false
+      filename: gitops/music_assistant_dashboard.yaml
 
 # Load frontend themes from the themes folder
 frontend:

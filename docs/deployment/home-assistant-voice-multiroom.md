@@ -210,14 +210,43 @@ after the catalog sync — no music is copied or stored.
 
 ### Open follow-ups
 
-1. **TVs as MA players** (192.168.76.11/.12): AirPlay and DLNA providers have **no manual-IP
-   option**, so discovery needs mDNS/SSDP reflection on pfSense between VLAN 76 and prusik's
-   VLAN — a network change requiring owner approval; not done. (Chromecast has manual IPs but
-   the C3 does not speak it.) The TVs keep their existing ESPHome satellite media players.
-2. **Tag the one untagged file** (or upstream fix) to complete the track catalog sync.
-3. Kitchen ReSpeaker (Phase C) still needs hardware flashing; its Sendspin client would use
-   the same manual-discovery pattern.
-4. Pod-restart persistence check (accounts/queues on the PVC) not yet exercised.
+1. **TVs as MA players — why the Dot works across VLANs but the TVs do not.**
+   The difference is the *discovery mechanism*, not routing:
+
+   - **Echo Dot (works):** it speaks **Sendspin**, whose MA provider has a *Manual IP addresses
+     for discovery* setting. We gave MA the Dot's exact address (`192.168.86.210:28928`), so MA
+     connects over ordinary **routed unicast TCP** — pfSense already routes between the VLANs.
+     No multicast needed; the Dot then connects back to MA's Sendspin server (`:8927`) and
+     auto-pairs via HA.
+   - **TVs (blocked):** the C3's only MA-compatible protocol is **AirPlay** (no Chromecast;
+     webOS DLNA is a controller, not a renderer). MA's **AirPlay and DLNA providers have no
+     manual-IP setting** — they find players only by **multicast** (mDNS / SSDP), which is
+     link-local and **does not cross VLANs**. prusik (`192.168.192.x`) and the TVs
+     (`192.168.76.11/.12`) are different VLANs, so MA never sees their advertisements.
+
+   Two things must change before the TVs can play (both owner decisions, not done):
+   1. **Discovery:** selective mDNS/SSDP reflection (Avahi) on pfSense between VLAN 76 and
+      prusik's VLAN — a network change.
+   2. **AirPlay reachability:** from prusik, TV `:6053` (ESPHome) is **open** (routing works)
+      but TV `:7000` (AirPlay) is **closed/filtered** and ICMP is blocked. So either AirPlay is
+      disabled on the TV (the C3 needs it enabled in settings) or pfSense blocks 7000 — check
+      and enable before reflecting.
+
+   Until then the TVs keep their existing ESPHome satellite media players. (Chromecast has a
+   manual-IP option but the C3 does not speak it.)
+2. **Complete the track catalog sync.** One untagged file aborts it (see the gotcha above):
+   `clasica/4º Ens. Prof/F.Liszt Mazeppa.mp3` (15-min Liszt recording, no artist/album tags →
+   Navidrome's virtual "[Unknown Album]"). Fix = tag artist/album on that file in the owner's
+   music tooling (Picard/Lidarr), then a Navidrome rescan; MA's track sync then completes.
+   The file is the owner's data on prusik's `music-navidrome` ZFS dataset — not touched here.
+   The recurring podcast-sync 501 (Navidrome has no podcast API) was disabled via the provider's
+   `enable_podcasts: false`.
+3. **Kitchen ReSpeaker (Phase C)** still needs first-time **USB flashing** — physical hardware
+   access, cannot be done remotely; its Sendspin client would reuse the manual-discovery pattern.
+4. **Pod-restart persistence check** not yet exercised: the PVC is `Retain` and a daily 01:00
+   ZFS snapshot schedule exists (first snapshot due tonight). To verify accounts/library/queues
+   survive a restart, the owner runs `kubectl --context=grigri -n music-assistant delete pod
+   music-assistant-0` (the StatefulSet recreates it) and re-checks the UI/library.
 
 ## References
 

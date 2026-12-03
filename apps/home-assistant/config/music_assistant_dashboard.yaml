@@ -1,0 +1,84 @@
+# Music Assistant dashboard (YAML mode), registered in configuration.yaml under lovelace.dashboards.
+# Built-in cards only (no mini-media-player in HACS here). The Music Assistant integration exposes one
+# media_player per MA player; today that is the living-room Echo Dot (Sendspin). The entity supports
+# browse/search, but there is no built-in media-browser card, so the full library, queue, search and
+# multiroom grouping stay in Music Assistant's own UI (linked below). Entity ids are the ones in the
+# entity registry; if a player is re-adopted they may change.
+title: Music
+views:
+  - title: Music
+    path: music
+    icon: mdi:music
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Now playing
+            heading_style: title
+            icon: mdi:play-circle-outline
+          - type: media-control
+            entity: media_player.echo_dot_5_6cea3d
+          - type: markdown
+            content: |
+              {% set members = state_attr('media_player.echo_dot_5_6cea3d', 'group_members') or [] %}
+              {% if members %}
+              **Grouped with:** {{ members | join(', ') }}
+              {% else %}
+              Playing solo. Group players in [Music Assistant](https://music-assistant.internal.grigri.cloud).
+              {% endif %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Quick actions
+            heading_style: subtitle
+            icon: mdi:gesture-tap-button
+          - type: button
+            entity: button.echo_dot_5_6cea3d_favorite_current_song
+            name: Favorite song
+            icon: mdi:heart
+            show_name: true
+            show_icon: true
+            show_state: false
+            icon_height: 48px
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.echo_dot_5_6cea3d_favorite_current_song
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: button
+            name: Open Music Assistant
+            icon: mdi:music-box
+            show_name: true
+            show_icon: true
+            show_state: false
+            icon_height: 48px
+            tap_action:
+              action: url
+              url_path: https://music-assistant.internal.grigri.cloud
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: markdown
+            content: |
+              Library, queue, search and multiroom grouping are in Music Assistant's own UI.
+              The card above controls the living-room player; transport, volume, shuffle and repeat
+              work from here too.
+      - type: grid
+        cards:
+          - type: heading
+            heading: Setup
+            heading_style: subtitle
+            icon: mdi:information-outline
+          - type: markdown
+            content: |
+              **Source:** Navidrome (Open Subsonic) — audio streams on demand, nothing is copied.
+
+              **Player:** Echo Dot 5 (Living Room) over Sendspin.
+
+              **Full UI:** [music-assistant.internal.grigri.cloud](https://music-assistant.internal.grigri.cloud)
+              (Kanidm login, `navidrome-users` group).
