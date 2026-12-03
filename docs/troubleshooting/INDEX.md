@@ -528,10 +528,10 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   2026-11-18). See `docs/troubleshooting/home-assistant-restarts.md`
 
 - Heat-pump telemetry dead but the process and MQTT TCP look alive: GoHeishaMon on `cz-taw1b.iot.grigri`
-  (the CZ-TAW1B module, **not** a `heishamon` host) hung on its PL2303 USB-serial read for ~51 h
-  (2026-11-29). Decisive signs: `/proc/<pid>/stat` `utime` not advancing and no live
-  `panasonic_heat_pump/#` payload (retained `LWT Offline`), even with `ESTABLISHED` MQTT. The climate
-  write-failure alerts stayed quiet through the vacation hold, so nothing caught it. Recover with
+  (the CZ-TAW1B module, **not** a `heishamon` host) hung on its PL2303 USB-serial read for ~4 days
+  (2026-11-26 07:55 to 2026-12-01). Decisive signs: `/proc/<pid>/stat` `utime` not advancing and no
+  live `panasonic_heat_pump/#` payload (retained `LWT Offline`), even with `ESTABLISHED` MQTT. HA kept
+  the frozen values "available" (no `expire_after`) for ~68 h, so nothing checked them. Recover with
   `/etc/init.d/goheishamon restart` or `reboot` (a wedged PL2303 survives a restart). Now alerted by
   `BatteryOptimizerHeatPumpTelemetryStale`. See
   `docs/troubleshooting/goheishamon-hang-climate-telemetry.md`
