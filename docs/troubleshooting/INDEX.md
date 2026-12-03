@@ -15,7 +15,7 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 - [Storage & Backup](#storage--backup) (14 entries)
 - [Ansible & Infrastructure](#ansible--infrastructure) (2 entries)
 - [LLM Infrastructure](#llm-infrastructure) (3 entries)
-- [Desktop & Home](#desktop--home) (17 entries)
+- [Desktop & Home](#desktop--home) (18 entries)
 - [Applications](#applications) (14 entries)
 
 ---
@@ -505,6 +505,14 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   `core.entity_registry` (an exposure was lost in a restart). Wait for a restart by comparing the
   pod's `startTime` with the value before the push. History REST queries need `end_time`. See
   `docs/troubleshooting/home-assistant-voice-electricity-prices.md`
+
+- Kivi follow-up listening is a **punctuation heuristic**: HA sets `continue_conversation` only
+  when the assistant reply ends in `?` (or `;`/`？`), and the satellite re-opens the mic without a
+  wake word only when that flag is set — an imperative clarification ("Dime qué prefieres")
+  closes the mic. Prompt rule strengthened with a negative example (2026-12-03); the fast model
+  can still slip, re-wake. Related: a spoken "Unexpected tool argument response: Expecting ','
+  delimiter" is the fast model emitting malformed tool-call JSON (the gateway forwards arguments
+  verbatim); retry. See `docs/troubleshooting/home-assistant-voice-followup-question-mark.md`
 
 - Lovelace dashboards are UI-storage (`/config/.storage/lovelace.*`), not git, and break silently when
   an entity is renamed (the Climate dashboard pointed at non-existent `sensor.heishamon_*` for months).

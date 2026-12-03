@@ -123,7 +123,7 @@ command.
 
 ## Common Pitfalls
 
-Full pitfall index (97 entries grouped by subsystem): `docs/troubleshooting/INDEX.md`
+Full pitfall index (98 entries grouped by subsystem): `docs/troubleshooting/INDEX.md`
 
 **Pre-deployment rules** (no separate doc — must be known before starting work):
 
@@ -157,7 +157,7 @@ Full pitfall index (97 entries grouped by subsystem): `docs/troubleshooting/INDE
 - **Storage & Backup** (14): prusik RAM-bound latency, ZFS orphan leak, Velero backup chains, CI DinD disk fill, sccache keys hash every `CARGO_*` env var (`sccache-cargo-env-cache-keys.md`)
 - **Ansible & Infra** (2): cross-host facts in scoped runs, Ubuntu 26.04 compat
 - **LLM Infrastructure** (3): Hermes config overwrite, auth failures, persistent CLI tools
-- **Desktop & Home** (14): Home Assistant venv/aiohttp/localtuya, localtuya thermostat `hvac_action` needs `heuristic_action`, UI-storage dashboards edited over the websocket API, PVPC negative prices, Shelly CoIoT push, never disable CoIoT on a Gen1 Shelly (breaks HA setup *and* reboot-loops the device when MQTT is on), renaming an HA entity moves its recorder history (use remove-then-promote), Omnibattery `backup_mode` latch (backup threshold 500 W workaround), Kivi weather needs the weather entity exposed to Assist; AEMET + forecast script tool (`home-assistant-voice-weather.md`), electricity price tool: let the script do the arithmetic and return a spoken summary (`home-assistant-voice-electricity-prices.md`)
+- **Desktop & Home** (18): Home Assistant venv/aiohttp/localtuya, localtuya thermostat `hvac_action` needs `heuristic_action`, UI-storage dashboards edited over the websocket API, PVPC negative prices, Shelly CoIoT push, never disable CoIoT on a Gen1 Shelly (breaks HA setup *and* reboot-loops the device when MQTT is on), renaming an HA entity moves its recorder history (use remove-then-promote), Omnibattery `backup_mode` latch (backup threshold 500 W workaround), Kivi weather needs the weather entity exposed to Assist; AEMET + forecast script tool (`home-assistant-voice-weather.md`), electricity price tool: let the script do the arithmetic and return a spoken summary (`home-assistant-voice-electricity-prices.md`), Kivi follow-up listening needs a reply ending in `?` (HA punctuation heuristic); spoken "Expecting ',' delimiter" = fast-model malformed tool-call JSON, retry (`home-assistant-voice-followup-question-mark.md`)
 - **Applications** (12): Supabase/Zalando bootstrap, GoTrue CORS, Firecrawl nuq schema, Firecrawl
   egress NP probe-timeout rollback (root cause unknown, aggregate denied counters prove nothing)
 

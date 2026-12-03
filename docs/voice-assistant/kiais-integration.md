@@ -201,6 +201,11 @@ token (deleted afterwards); no git, chart or cluster change.
   states) must come from the tools or the answer is "I don't know", and a clarifying question must
   be the whole answer. With the earlier wording the model added a sentence after its question, so
   the answer did not end in `?` and Home Assistant did not keep listening (observed twice).
+  On 2026-12-03 the question rule was strengthened again (explicit negative example «Dime qué
+  prefieres», consequence spelled out) after the model emitted an imperative clarification with no
+  `?` and the satellite stopped listening; applied through the subentry reconfigure flow and
+  verified text-only. See
+  `docs/troubleshooting/home-assistant-voice-followup-question-mark.md`.
 - **Pipeline "Kiwi"**: `conversation_engine` `conversation.qwen2_5_3b` → `conversation.fast`,
   `prefer_local_intents` false → true. Read back and compared with the snapshot taken before: no
   other field changed (language `es`, faster-whisper, Piper `es_ES-sharvard-medium`, wake word
@@ -216,7 +221,9 @@ lo que de verdad se ha hecho; si una herramienta falla, dilo.
 No inventes nunca datos en tiempo real (el tiempo, la hora, el calendario, el estado de los
 dispositivos, noticias o tráfico): consúltalos con las herramientas o di que no lo sabes.
 Si la petición es ambigua, contesta únicamente con una pregunta corta que acabe en «?», por ejemplo
-«¿En qué habitación?»; no enumeres opciones ni añadas nada después.
+«¿En qué habitación?» o «¿Qué prefieres?». Nunca uses imperativos como «Dime qué prefieres»: sin el
+«?» final no se reabre el micrófono y no se oye la respuesta. No enumeres opciones ni añadas nada
+después.
 Las preguntas generales respóndelas con tus conocimientos, de forma breve y útil.
 ```
 
