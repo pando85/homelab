@@ -711,7 +711,7 @@ writes only while the actuator may write (`climate_actuation.mode: live` and the
 needs nothing new in Home Assistant (the `battery-optimizer-live` user already calls services on `input_*`
 helpers). Roll back by `climate_shadow.vacation.dhw_switch.enabled: false` in `files/service-overrides.yaml`
 (base default `true`). `BatteryOptimizerClimateVacationDhwSwitchStuck` fires when the switch is still
-owed 30 min after `ready_at` or after a cancel.
+owed 45 min after `ready_at` or after a cancel.
 
 - **Status:** `sensor.climate_optimizer_vacation_phase` (`none`, `scheduled`, `away`, `recovery`,
   `ready`; attributes `start`, `end`, `ready_at`, `recovery_start`, `guard_c`, `invalid_reason`),
