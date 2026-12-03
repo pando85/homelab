@@ -5,7 +5,8 @@ and the name is pronounced "kivi"; the assistant spells it "Kivi". The satellite
 software are developed in
 [pando85/webos-voice-satellite](https://github.com/pando85/webos-voice-satellite); this section
 keeps the homelab side: which conversation agent ("brain") answers, measured against the cluster
-services.
+services. A third satellite since 2026-12-03 is the **Echo Dot 5** (hassmic port of
+`Gamer92000/echo-dot-assist`, not the webOS repo): [hardware reference](../hardware/echo-dot.md).
 
 - [Kivi plan](plan.md): goal, live architecture, decisions, workstreams (wake word, Whisper, real-usage
   validation, decision model, fine-tuning) and the open decisions for the owner.

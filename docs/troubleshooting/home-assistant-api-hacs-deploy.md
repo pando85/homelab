@@ -53,6 +53,22 @@ REST examples (`Authorization: Bearer $(cat $TOKEN_FILE)`):
   `minimal_response` only the first state of each entity carries `entity_id`: query one entity per
   request or drop `minimal_response`.
 
+## Adding a Config Entry (HA 2026.11+)
+
+Config flows moved from the websocket API to REST: `config_entries/flow` over websocket
+returns `unknown_command`. With the same admin token:
+
+1. `POST /api/config/config_entries/flow` with `{"handler": "<domain>"}` → a form result
+   (`flow_id`, `step_id`, `data_schema`).
+2. `POST /api/config/config_entries/flow/<flow_id>` with the **raw user-input dict**
+   (e.g. `{"host": "...", "port": ...}`) → next step, `create_entry` or `abort`.
+3. Verify with websocket `config_entries/get` and `config/entity_registry/list` (the
+   entity→entry field is `config_entry_id`, not `entry_id`).
+
+Worked example (ESPHome adoption of the Echo Dot, including the transient
+"Connection requires encryption" race and how to tell it from a real pairing failure):
+`docs/hardware/echo-dot.md`.
+
 ## Deploying a HACS Custom Integration Change
 
 HACS-installed integrations (e.g. `pando85/localtuya`) are plain copies under

@@ -123,7 +123,7 @@ command.
 
 ## Common Pitfalls
 
-Full pitfall index (94 entries grouped by subsystem): `docs/troubleshooting/INDEX.md`
+Full pitfall index (96 entries grouped by subsystem): `docs/troubleshooting/INDEX.md`
 
 **Pre-deployment rules** (no separate doc — must be known before starting work):
 

@@ -15,7 +15,7 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 - [Storage & Backup](#storage--backup) (14 entries)
 - [Ansible & Infrastructure](#ansible--infrastructure) (2 entries)
 - [LLM Infrastructure](#llm-infrastructure) (3 entries)
-- [Desktop & Home](#desktop--home) (16 entries)
+- [Desktop & Home](#desktop--home) (17 entries)
 - [Applications](#applications) (13 entries)
 
 ---
@@ -535,6 +535,14 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   `/etc/init.d/goheishamon restart` or `reboot` (a wedged PL2303 survives a restart). Now alerted by
   `BatteryOptimizerHeatPumpTelemetryStale`. See
   `docs/troubleshooting/goheishamon-hang-climate-telemetry.md`
+
+- ESPHome adoption of the hassmic Echo Dot: right after the config entry is created HA may log
+  `Connection requires encryption` / `Connection reset by peer` and fail to add the assist_satellite
+  entity — the noise-key exchange settles during adoption and the manager recovers on retry. Verify
+  with the entity registry (`config_entry_id`, not `entry_id`) and the live pfSense state before
+  resetting the device's `api_key`. Also: HA 2026.11 moved config flows from websocket to REST
+  (`POST /api/config/config_entries/flow`). See `docs/hardware/echo-dot.md` and
+  `docs/troubleshooting/home-assistant-api-hacs-deploy.md`
 
 ## Applications
 
