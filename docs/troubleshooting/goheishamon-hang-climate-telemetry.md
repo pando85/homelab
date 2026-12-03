@@ -3,7 +3,7 @@
 Incident 2026-11-26 to 2026-12-01, recovered 2026-12-01 ~07:38 UTC by a module reboot (owner
 approved). All times UTC unless noted. The heat-pump MQTT bridge (**GoHeishaMon** on the CZ-TAW1B
 module, `cz-taw1b.iot.grigri`) hung on its USB-serial read and published nothing for **~4 days**:
-Home Assistant kept the last values (frozen, still "available") from **2026-11-26 ~07:55** and only
+Home Assistant kept the last values (frozen, still "available") from **2026-11-26 ~08:30** and only
 showed them `unknown` after an HA restart at 2026-11-29 04:09. The climate optimizer planned on frozen
 heat-pump data for ~68 h, then lost its observer state and could not confirm a single heat-pump write
 for ~51 h. A telemetry-freshness alert was added afterwards (commit `6f5435827`); it would have fired
@@ -32,7 +32,7 @@ healthy Wi-Fi link** — different failure mode, do not merge them.
 
 ## Problem
 
-From 2026-11-26 ~07:55 UTC every `sensor.aquarea_*` in Home Assistant froze at its last value
+From 2026-11-26 ~08:30 UTC (last bridge output ~08:21-08:29) every `sensor.aquarea_*` in Home Assistant froze at its last value
 (`hass_last_updated_time_seconds` of `sensor.aquarea_outside_ambient_temperature` stays at 07:55, outlet
 temperature at 07:16, until the restart); MQTT sensors have no `expire_after`, so they stayed
 "available". At the HA restart of 2026-11-29 04:09 they came back `unknown` (no retained value).
@@ -73,7 +73,7 @@ GoHeishaMon **blocked on the PL2303 serial read** and stopped its publish loop. 
 
 The trigger is not provable after the fact: the **16 KB `logd` ring was flooded** by the 5-minute
 USB config-update loop (`update-config ... sda1 not found`, three lines every 5 min), so `logread`
-only reached back ~3 h and the start of the hang was gone. The hang started around 2026-11-26 07:55
+only reached back ~3 h and the start of the hang was gone. The hang started around 2026-11-26 ~08:30
 UTC (last sensor update), not during the nightly DHW window (~03:00-05:00); 2026-11-29 04:09 is only
 the HA restart that turned the frozen values into `unknown`.
 
@@ -108,7 +108,7 @@ a cold return" fallback.
 
 What fired and what did not:
 
-- **Nothing fired for the first ~68 h** (2026-11-26 07:55 to 2026-11-29 04:09): the values were
+- **Nothing fired for the first ~68 h** (2026-11-26 ~08:30 to 2026-11-29 04:09): the values were
   frozen but "available", and no rule checked their age.
 - From 2026-11-29 05:15 Prometheus (`ALERTS`, long-term) records `BatteryOptimizerClimateActuatorAlert`
   (critical, `safe_state_failed`), `BatteryOptimizerClimateWriteFailures`,
@@ -123,14 +123,20 @@ What fired and what did not:
   masking staleness, and restores MQTT sensors without a retained value as `unknown`.
 
 Added **`BatteryOptimizerHeatPumpTelemetryStale`** (`rules-service/climate-actuator.yaml`, commit
-`6f5435827`): fire when even the **freshest** of several water-circuit sensors
+`6f5435827`, power topics added 2026-12-03): fire when even the **freshest** of several bridge sensors
 (`aquarea_outlet_temperature`, `aquarea_inlet_temperature`, `aquarea_pump_flow`,
-`aquarea_outside_ambient_temperature`) is older than 30 min, **and** the shelly grid meter
+`aquarea_outside_ambient_temperature`, `aquarea_heat_power_consumed`, `aquarea_heat_power_produced`,
+`aquarea_dhw_power_consumed`) is older than 30 min, **and** the shelly grid meter
 (`sensor.shellyem_main_channel_1_power`, a reliably-fresh HA feed) is younger than 5 min. The shelly
 clause isolates a heat-pump-bridge fault from a whole-HA outage (which has its own alerts). It reads
 `hass_*` from the long-term Prometheus, so it fires even when the optimizer service is down.
-Verified: silent while healthy (freshest sensor ~30 s old) and would have fired during the outage.
-These sensors refresh every ~2 min while the bridge is alive, so 30 min is a safe threshold.
+HA stamps `last_updated` only when a value changes, so the first version (the four water-circuit
+sensors alone) would have false-fired on idle periods: over 2026-10-01 to 11-26 their freshest was
+older than 30 min in 758 five-minute samples (up to 2.4 h). The power topics update about every 5 min
+even at 0 W; with them the freshest never passed 12.2 min while healthy, and the rule fires from
+2026-11-26 ~09:00 (last bridge output ~08:21-08:29, the outdoor sensor's last change 07:55). The
+optimizer's own freshness check (`climate_shadow.heat_pump_telemetry`, optimizer >= 0.22) uses the
+same seven entities.
 
 ## How to Diagnose
 
