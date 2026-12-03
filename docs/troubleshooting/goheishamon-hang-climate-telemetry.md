@@ -1,12 +1,13 @@
 # GoHeishaMon hang: heat-pump telemetry dead, climate optimizer blind
 
-Incident 2026-11-29 to 2026-12-01, recovered 2026-12-01 ~07:38 UTC by a module reboot (owner
+Incident 2026-11-26 to 2026-12-01, recovered 2026-12-01 ~07:38 UTC by a module reboot (owner
 approved). All times UTC unless noted. The heat-pump MQTT bridge (**GoHeishaMon** on the CZ-TAW1B
-module, `cz-taw1b.iot.grigri`) hung on its USB-serial read and published nothing for **~51 h**. The
-climate optimizer lost its observer state and could not confirm a single heat-pump write the whole
-time, but **no alert fired** because the existing write-failure alerts only trip when the actuator
-attempts a write, and it was in a vacation hold. A telemetry-freshness alert was added afterwards
-(commit `6f5435827`).
+module, `cz-taw1b.iot.grigri`) hung on its USB-serial read and published nothing for **~4 days**:
+Home Assistant kept the last values (frozen, still "available") from **2026-11-26 ~07:55** and only
+showed them `unknown` after an HA restart at 2026-11-29 04:09. The climate optimizer planned on frozen
+heat-pump data for ~68 h, then lost its observer state and could not confirm a single heat-pump write
+for ~51 h. A telemetry-freshness alert was added afterwards (commit `6f5435827`); it would have fired
+from 2026-11-26 ~08:25.
 
 Not to be confused with [office-iot-wifi-flapping](office-iot-wifi-flapping.md): that is a dead
 ESP8285 radio on `mini-switch-office-a` (needs a serial reflash). This was a **process hang on a
@@ -31,8 +32,12 @@ healthy Wi-Fi link** — different failure mode, do not merge them.
 
 ## Problem
 
-From 2026-11-29 04:09 UTC every `sensor.aquarea_*` / `binary_sensor.aquarea_status` in Home
-Assistant froze; `sensor.aquarea_mode` read `unknown` after the next HA restart. Downstream:
+From 2026-11-26 ~07:55 UTC every `sensor.aquarea_*` in Home Assistant froze at its last value
+(`hass_last_updated_time_seconds` of `sensor.aquarea_outside_ambient_temperature` stays at 07:55, outlet
+temperature at 07:16, until the restart); MQTT sensors have no `expire_after`, so they stayed
+"available". At the HA restart of 2026-11-29 04:09 they came back `unknown` (no retained value).
+Between those times the optimizer read the frozen values as live data (outdoor stuck at 5 degC; heat
+inputs stuck at 0, which happened to be true with heating off). Downstream from 2026-11-29 04:09:
 
 - The climate **observer** lost state (`no_state` on every hourly run from 2026-11-29 05:10): it
   bridges up to 4 missing heat slots, then restarts and needs **96 unbroken slots (24 h)** of heat
@@ -40,11 +45,13 @@ Assistant froze; `sensor.aquarea_mode` read `unknown` after the next HA restart.
 - The climate **actuator** could not confirm any write: its readback compares the unit's actual mode
   (`sensor.aquarea_mode`, the `observed_mode` entity), which was `unknown`. 1223 failed heat-mode
   writes, 0 confirmed, `readback_timeout` throughout.
-- The owner was on vacation (Leave 2026-11-25 00:00, Return 2026-12-02 22:00 local). Until
-  2026-11-30 19:00 UTC (`ready_at − 48 h`) the **vacation hold** kept heating off, so the actuator
-  was not writing and the write-failure alerts stayed silent. After that the normal fallback
-  (`Heat+DHW`, 26 degC) applied and its writes failed readback too. The house coasted at ~18.7-19.5
-  degC; the 12 degC guard never bound.
+- The owner was on vacation (Leave 2026-11-25 00:00, Return 2026-12-02 22:00 local). The
+  **vacation hold did not apply**: ADR-0010 keeps the normal fallback when the mode sensor is
+  unavailable (the guard cannot be proven), so from 04:09 the actuator tried the safe state
+  (`Heat+DHW`, 26 degC) on every tick (actuation records: `reason=no_plan`, `result=failed`). None
+  landed because the bridge was hung; the unit stayed in its last mode (`DHW`). The house coasted to
+  ~19.3 degC; the 12 degC guard never bound. After the reboot the safe state landed (07:39) and heated
+  for 24.5 h until the observer had rebuilt its 24 h of data (first plan 2026-12-02 08:10).
 
 The alerts the owner actually saw were the unrelated **pipeline** failures (`BatteryOptimizerJobFailed`,
 `KubeJobFailed`, ArgoCD `battery-optimizer` Degraded): the 2026-11-30 run hit an HA 404 (HA was down)
@@ -66,8 +73,9 @@ GoHeishaMon **blocked on the PL2303 serial read** and stopped its publish loop. 
 
 The trigger is not provable after the fact: the **16 KB `logd` ring was flooded** by the 5-minute
 USB config-update loop (`update-config ... sda1 not found`, three lines every 5 min), so `logread`
-only reached back ~3 h and the 2026-11-29 04:09 event was gone. The hang coincided with the nightly
-DHW window (~03:00-05:00), a plausible moment for a supply/serial glitch, but that is a hypothesis.
+only reached back ~3 h and the start of the hang was gone. The hang started around 2026-11-26 07:55
+UTC (last sensor update), not during the nightly DHW window (~03:00-05:00); 2026-11-29 04:09 is only
+the HA restart that turned the frozen values into `unknown`.
 
 ## Fix / Recovery
 
@@ -98,13 +106,19 @@ a cold return" fallback.
 
 ## Detection gap and the new alert
 
-Why nothing fired for 51 h:
+What fired and what did not:
 
-- `BatteryOptimizerClimateWriteFailures` (`readback_timeout`) only counts **attempted writes**; during
-  the vacation hold the actuator was not writing, so it stayed quiet.
-- `BatteryOptimizerClimateHeartbeatStale` watches the optimizer's heartbeat helper, not the heat-pump
-  telemetry; the HA watchdog kept repeating the safe state, so heating was never at risk and the
-  symptom looked benign.
+- **Nothing fired for the first ~68 h** (2026-11-26 07:55 to 2026-11-29 04:09): the values were
+  frozen but "available", and no rule checked their age.
+- From 2026-11-29 05:15 Prometheus (`ALERTS`, long-term) records `BatteryOptimizerClimateActuatorAlert`
+  (critical, `safe_state_failed`), `BatteryOptimizerClimateWriteFailures`,
+  `BatteryOptimizerClimateNotDirectMode` (~51 h each), `BatteryOptimizerClimateHeartbeatStale`
+  (critical, ~25 h twice) and `BatteryOptimizerClimateShadowNoState` (~71 h) as firing. No
+  Alertmanager silence matched them; whether they reached Telegram was not verified (the owner
+  remembers only the pipeline alerts below). An earlier version of this page said the vacation hold
+  kept the actuator quiet: wrong, see Problem.
+- These alerts name the symptom in the optimizer, not the dead bridge; a heat-pump telemetry alert is
+  the direct signal.
 - An **HA restart re-stamps every entity's `last_updated`** (2026-11-30 05:34 here), temporarily
   masking staleness, and restores MQTT sensors without a retained value as `unknown`.
 
