@@ -397,9 +397,11 @@ def main():
     check("no Ingress is rendered (the HTTPRoute is the only serving path)",
           find(docs, "Ingress") is None)
     o2c = find(docs, "KanidmOAuth2Client")["spec"]
-    check("OAuth2 client stays public with the exact single redirect (not widened)",
+    check("OAuth2 client stays public and strict with exactly the OpenCode loopback and Forkline callbacks",
           o2c["public"] is True and o2c["strictRedirectUrl"] is True
-          and o2c["redirectUrl"] == ["http://127.0.0.1:15000/callback"])
+          and o2c["redirectUrl"] == ["http://127.0.0.1:15000/callback",
+                                     "https://app.forkline.dev/api/v1/mcp/oauth/callback",
+                                     "https://app.staging.forkline.dev/api/v1/mcp/oauth/callback"])
     check("no PKCE relaxation: allowInsecureClientDisablePkce is absent",
           "allowInsecureClientDisablePkce" not in o2c)
     smap = {e["group"]: e["scopes"] for e in o2c["scopeMap"]}
