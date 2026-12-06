@@ -78,6 +78,41 @@ config:
       decision_cache:
         sampled_cache_size: 100000
       policies:
+        # BEGIN drop-oauth2-traffic: no traces of OAuth2/OIDC traffic (owner decision 2026-12-06).
+        # The Envoy `http.url` tag carries the full URL, query included, so OAuth codes and
+        # `state` values would be stored in Tempo. A `drop` policy outranks every sampling policy
+        # below and discards the whole trace as soon as one of its spans matches, so backend spans
+        # of the same request go too. Envoy Gateway cannot do this itself: per-route tracing
+        # (BackendTrafficPolicy telemetry.tracing) targets a Gateway, route or named rule, never a
+        # path, and the OIDC callback is served by the same route as the app.
+        # Conditions are ORed. Regexes avoid backslashes (OTTL string escapes): `[.]` and `[?]`.
+        # To re-enable tracing of this traffic, delete this block (BEGIN to END) and nothing else.
+        - name: drop-oauth2-traffic
+          type: drop
+          drop:
+            drop_sub_policy:
+              - name: oauth2-urls
+                type: ottl_condition
+                ottl_condition:
+                  error_mode: ignore
+                  span:
+                    # Kanidm (/oauth2/*, /ui/oauth2), Forgejo (/user/oauth2/*, /login/oauth/*),
+                    # and the Envoy OIDC filter on the Forkline app hosts (/oauth2/callback, logout)
+                    - 'IsMatch(span.attributes["http.url"], "^https?://[^/?]+/((ui|user)/oauth2|oauth2|login/oauth)([/?]|$)")'
+                    # Keycloak (idm.staging.forkline.dev, idm.isidoro.grigri.cloud)
+                    - 'IsMatch(span.attributes["http.url"], "^https?://[^/?]+/realms/[^/?]+/protocol/openid-connect([/?]|$)")'
+                    # OIDC login callbacks served by apps (FreshRSS /i/oidc/)
+                    - 'IsMatch(span.attributes["http.url"], "^https?://[^/?]+/([^?]*/)?oidc([/?]|$)")'
+                    # Forkline's own OAuth endpoints: MCP OAuth callback and client metadata, AI
+                    # provider device code proxy, device auth, account deletion step-up callback,
+                    # Forkline Remote Keycloak bounce (crates/calypso-control-plane/src/api/router.rs)
+                    - 'IsMatch(span.attributes["http.url"], "^https?://[^/?]+/api/v1/(mcp/oauth/|oauth/device/|device-auth/|account/delete/confirm|remote/callback/)")'
+                    # Authorization server of the staging MCP test fixture
+                    - 'IsMatch(span.attributes["http.url"], "^https://mcp-fixture[.]staging[.]forkline[.]dev/(authorize|token|register)([/?]|$)")'
+                    # Safety net for any other host: OAuth secrets in the query string. `state=`
+                    # needs 16+ characters so Forgejo's `?state=open` stays traced.
+                    - 'IsMatch(span.attributes["http.url"], "[?&]((code|session_state|device_code|user_code|id_token|access_token|refresh_token|code_challenge)=|state=[^&]{16})")'
+        # END drop-oauth2-traffic
         # Calypso services: 100% sampling to restore spanmetrics and exemplars
         # Pre-#2331: 2000 spans/trace × 10% = 200 spans/trace
         # Post-#2331: 5 spans/trace × 100% = 5 spans/trace (40x less per trace, 10x more traces sampled)
