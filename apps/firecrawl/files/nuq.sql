@@ -1,5 +1,5 @@
--- Source: https://raw.githubusercontent.com/firecrawl/firecrawl/v2.11.880/apps/nuq-postgres/nuq.sql
--- Git ref: v2.11.880
+-- Source: https://raw.githubusercontent.com/firecrawl/firecrawl/v2.11.900/apps/nuq-postgres/nuq.sql
+-- Git ref: v2.11.900
 -- Adapted: for idempotent re-runs via init container
 -- Changes: removed ALTER SYSTEM statements (set via Zalando CR instead),
 --          removed SELECT pg_reload_conf(), kept pg_cron jobs (pg_cron available),
@@ -202,6 +202,15 @@ SELECT cron.schedule('nuq_group_crawl_finished', '15 seconds', $$
     SET status = 'completed'::nuq.group_status,
         expires_at = now() + MAKE_INTERVAL(secs => nuq.group_crawl.ttl / 1000)
     WHERE status = 'active'::nuq.group_status
+
+      AND (
+        nuq.group_crawl.created_at < now() - interval '60 seconds'
+        OR EXISTS (
+          SELECT 1 FROM nuq.queue_scrape q
+          WHERE q.group_id = nuq.group_crawl.id
+            AND q.status IN ('completed', 'failed')
+        )
+      )
       AND NOT EXISTS (
         SELECT 1 FROM nuq.queue_scrape
         WHERE nuq.queue_scrape.status IN ('active', 'queued')
