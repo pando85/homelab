@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: azure/setup-helm@v4
         with:
-          version: v3.19.0
+          version: v4.3.3
       - name: Helm lint and render
         run: |
           helm dependency build apps/music-assistant
