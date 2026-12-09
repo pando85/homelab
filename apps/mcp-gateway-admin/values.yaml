@@ -56,7 +56,7 @@ app-template:
           image:
             # renovate: datasource=docker depName=cr.agentgateway.dev/agentgateway
             repository: cr.agentgateway.dev/agentgateway
-            tag: v1.7.0
+            tag: v1.8.1
           args:
             - -f
             - /config/config.yaml
