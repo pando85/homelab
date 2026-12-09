@@ -1,5 +1,7 @@
 ---
 # Gateway-wide defaults of the internal Gateway, matching ingress-nginx so apps do not notice.
+# Timeout/keepalive baseline is kept in sync with multivara/gitops nbg1-c01/system/envoy-gateway/resources/policies.yaml;
+# topology fields are per-cluster; these policies are never promoted (promrail system/envoy-gateway: never).
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: ClientTrafficPolicy
 metadata:
