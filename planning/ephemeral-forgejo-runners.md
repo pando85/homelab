@@ -117,19 +117,60 @@ Because CI is test-bound, reusing results saves more than reusing compiler outpu
 
 ## Target architecture
 
+Components marked `[new]` must be added; the rest already exist.
+
 ```text
-Forgejo Actions queue
-        |
-        v
-KEDA Forgejo scaler -> ScaledJob per profile -> one runner pod per job
-                                                   |
-                       admission (memory budget, priority) + slot lease
-                                                   |
-               +-------------------+---------------+---------------+
-               |                   |               |               |
-        per-node cache slots   MinIO sccache   OCI registry   result/artifact store
-        (trust-scoped)         (existing)                     (trusted writers)
+                     Forgejo (Actions queue, registrations, packages)
+                            │ queued jobs per label
+                            ▼
+        KEDA Forgejo scaler ──── TriggerAuthentication [new]
+                            │
+      ┌─────────────────────┼──────────────────────┐
+      ▼                     ▼                      ▼
+ScaledJob light [new] ScaledJob rust [new]  ScaledJob docker [new]
+(no DinD, small)      (heavy, worker nodes) (DinD native sidecar)
+      │                     │                      │
+      └──────────┬──────────┴──────────┬───────────┘
+                 │ (optional) Kueue: memory budget + priority [new]
+                 ▼
+    one-job runner pod ── ephemeral registration ◄── registrar [new]
+    image: forgejo-runner-gc + pinned sccache + build-env contract [new]
+                 │
+ ┌───────────────┼─────────────────┬──────────────────┬──────────────┐
+ ▼               ▼                 ▼                  ▼              ▼
+per-node cache  MinIO `sccache`  MinIO `ci-results`  OCI registry   pull-through
+slots [new]     (S3 L1)          [new]               (Forgejo)      image mirror
+trusted /       ro/rw identities tree-hash results,                 [new, optional]
+untrusted       [new]            input-hash binaries,
+sccache L0, cargo,               junit
+toolchains, gradle
+ │
+prusik: fast/ci ZFS · k8s-amd64-1: local disk
+
+Vault + External Secrets: registrar token, scaler token, MinIO identities
+Prometheus / Loki / Grafana: SCCACHE_STATS, pool dashboard + alerts [new]
 ```
+
+### Components to add
+
+| # | Component | What | Phase |
+| --- | --- | --- | --- |
+| 1 | Runner image update | `forgejo-runner-gc` with pinned sccache, no `CARGO_*` env, shared base digest | 1 |
+| 2 | Build-environment script/action | Same `CARGO_HOME`, wrapper and path settings for every Rust job (workflow repository change) | 1 |
+| 3 | KEDA `ScaledJob` per profile + `TriggerAuthentication` | `light`, `rust`, `docker`, each with its own `maxReplicaCount` | 2 |
+| 4 | Runner registrar | Small trusted Deployment that creates/revokes one-job registrations; skip if native ephemeral registration is enough | 2 |
+| 5 | Orphan cleanup CronJob | Removes stale registrations and stuck runner pods | 2 |
+| 6 | Per-node cache slot storage | Slot root per node (ZFS dataset on prusik, local disk on k8s-amd64-1), trusted/untrusted split | 3 |
+| 7 | Slot lease | Lock file per slot like today's sccache slots; a lease controller only if that is not enough | 3 |
+| 8 | MinIO identities + Vault/ExternalSecrets | `sccache` read-only and read/write; `ci-results` write for trusted jobs only | 3–4 |
+| 9 | MinIO bucket `ci-results` | Tree-hash results, input-hash binaries, junit; quota and retention (or Forgejo generic packages) | 4 |
+| 10 | Pool dashboard + alerts | Queue depth, pod-ready latency, slot occupancy, hit rate per profile, OOM/evictions | 2–5 |
+| 11 | Kueue (optional) | Only if several workloads must share one node memory budget with priorities | 5 |
+| 12 | Pull-through image mirror (optional) | Only if repeated image pulls are measured as a bottleneck | 5 |
+
+Forgejo, KEDA, Vault, External Secrets, MinIO, the OCI registry and monitoring already exist.
+
+### Runner lifecycle
 
 KEDA observes demand; the runner uses a unique, short-lived registration and exits after one job.
 Use supported Forgejo ephemeral registration APIs and the current runner's lifecycle interface.
