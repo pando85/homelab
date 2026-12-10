@@ -1,39 +1,119 @@
-# Plan: migrate Forgejo CI to ephemeral runners
+# Plan: elastic Forgejo CI runner pool
 
-**Status:** Proposed — design only, no deployment approved (2026-12-07).
+**Status:** Proposed — design only, no deployment approved (updated 2026-12-10).
 
 ## Goal
 
-Replace long-lived CI workers with on-demand, one-job Kubernetes pods where practical, while
-preserving build throughput and cache reuse. Use the existing KEDA, Forgejo, Vault and MinIO
-deployments. Reduce persistent Docker/workspace state, cleanup scripts and CI-induced node pressure.
-Start with sccache; introduce other caching infrastructure only if measurements justify it.
+Grow CI from two fixed workers into a pool that scales with the Forgejo queue, without losing the
+build performance reached with sccache (about 95% Rust cache hits on push and PR jobs). Use the
+existing KEDA, Forgejo, Vault and MinIO deployments. Reduce persistent Docker/workspace state,
+cleanup scripts and CI-induced node pressure.
 
-## Current state
+Scaling must not mean cold caches. Execution becomes ephemeral; caches stay warm and are reused by
+every pod in the pool. The pool also gets one build-environment contract, so any pod, on any node,
+produces the same cache keys and can reuse outputs that trusted CI already built and tested.
+
+## Current state (2026-12-10)
 
 - [CI runner kustomization](../platform/ci-runners/kustomization.yaml) deploys two single-replica
-  StatefulSets, each with runner capacity 1. The original
+  StatefulSets with capacity 1 each: `ci-runner-0` on prusik (ZFS PVC `fast-ci-zfspv`) and
+  `ci-runner-amd64-0` pinned to k8s-amd64-1 (hostPath). A third worker runs outside the cluster
+  as docker compose on a desktop host (capacity 2, 12 GiB). The original
   [ScaledJob](../platform/ci-runners/resources/scale-job.yaml) is deliberately disabled because
   ephemeral workers would lose caches. It uses an old runner image, a shared registration,
   PID-based DinD shutdown and a maximum of 20 jobs; do not enable it as-is.
-- Both workers are amd64. One uses a ZFS PVC; the other is pinned to k8s-amd64-1 and uses hostPath
-  storage. Host-mode and Docker-mode workflows are supported.
 - [KEDA](../system/keda/kustomization.yaml) is already declared (chart 2.21.1). Its existing
   authentication resources need review against the current Forgejo scaler.
-- [Shared sccache](shared-s3-sccache-deployment.md) has been deployed since November 6:
-  local disk L0 + MinIO S3 L1, 200 GiB hard quota, seven-day object expiry.
-- [Rust caching measurements](../docs/conventions/rust-build-caching.md) from November 19:
-  push/PR hit rates 94.5%/64.7%, S3 hit latency 14–37 ms versus local 4–12 ms, bucket usage
-  ~40 GiB (85 GiB peak). These were combined local/remote hit rates, not a remote-only benchmark.
-  PR cache-key mismatches and test execution dominate some workloads. A historical median of
-  six seconds for short jobs means startup overhead may outweigh scale-to-zero savings.
+- [Shared sccache](shared-s3-sccache-deployment.md): two leased 5 GiB L0 disk slots per worker
+  under `/cache/sccache-slots`, chained with the MinIO `sccache` bucket (200 GiB quota, seven-day
+  expiry). PR jobs are read-only on S3.
+- Measured over 14 days ([Rust caching](../docs/conventions/rust-build-caching.md)):
+  - push 95.5% / PR 95.1% hit rate, 0 cache errors in 888 jobs;
+  - the local L0 slot serves 98% of PR hits and 80% of push hits (S3 share 1.7% / 20%);
+  - container jobs that have no local slot reach 85–88% with S3 doing ~75% of the hits;
+  - bucket 52/200 GiB, ~6.8 GiB written per day, 0 rejected PUTs.
+- CI wall time is test-bound, not compile-bound: test phase 650–2,080 s, clippy 157–375 s.
+- Each worker is busy about 30% of the time; demand is bursty. CPU throttling is 2–4%.
+- The [memory overcommit](../docs/troubleshooting/ci-runners-memory-overcommit.md) OOMs (44 runner
+  restarts, 2026-11-26 to 2026-12-03) stopped after workflow-side fixes: Cargo jobs sized to one
+  per 8 GiB, `debug = 0` for workspace crates and stopping resident Gradle daemons. A single
+  heavy test link still peaks at 9–10 GiB.
+- prusik has little headroom: pod memory requests already equal allocatable, daily
+  `MemAvailable` dips reach 3–4 GiB, and swap shares the disk with etcd
+  ([swap thrash](../docs/troubleshooting/prusik-etcd-swap-thrash.md)). k8s-amd64-1 has 16 GiB.
+  Today there is room for about one heavy job per node.
 - The [runner quota](../platform/ci-runners/resources/resource-quota.yaml) is 16 GiB requested
-  and 48 GiB limited memory; adding a heavy worker alongside both current workers may exceed it.
-  See [memory incident](../docs/troubleshooting/ci-runners-memory-overcommit.md) and
-  [disk incident](../docs/troubleshooting/ci-runner-amd64-disk-full.md).
+  and 48 GiB limited memory.
 
-This is a static GitOps review, not a live capacity assessment. Refresh metrics and effective
-versions before implementation.
+**Implication:** an ephemeral pod with an empty L0 drops from ~95% to the ~86% S3-only rate and
+also loses the Cargo registry, toolchains, Gradle cache, Docker images and the ~3 min sccache
+bootstrap. Ephemeral execution alone is a regression; it needs the cache design below.
+
+## Design principles
+
+1. **Ephemeral execution, persistent caches.** Each node keeps a fixed set of cache slots
+   (sccache L0, Cargo registry/git, toolchains, Gradle, nextest/sqlx binaries). A job pod leases
+   one slot for its lifetime and returns it. The number of slots bounds concurrency per node.
+2. **One build-environment contract.** Every pool profile produces identical compiler cache keys.
+3. **Trusted writers only.** Only trusted main/release jobs write to shared caches and result
+   stores; everything else reads.
+4. **Admission by memory, not queue depth.** Real requests and a node budget decide how many jobs
+   run, so scaling cannot recreate the overcommit incidents.
+
+### Cache slots
+
+| State | Pool design | Follow-up only if needed |
+| --- | --- | --- |
+| Compiler output | Leased per-node L0 slot + existing S3 L1 | Raise slots to 8–10 GiB; tune quota/expiry |
+| Cargo registry/git and toolchain | Leased slot; toolchain also baked into the image | Dependency proxy |
+| sccache binary | Baked into the runner image at the pinned revision | — |
+| Cargo target / incremental state | Disposable | Evaluate only if non-cacheable work regresses |
+| pnpm, Gradle, nextest, sqlx-cli | Leased slot | Remote package/action cache |
+| Docker image store | Per-node persistent store or pull-through mirror | Measure repeated pulls first |
+| BuildKit layers | Measure cold build first | Registry cache, branch/trust scoped |
+| Forgejo Actions cache | Do not assume local cache survives | Shared compatible cache service if needed |
+
+Slots are per node and per trust domain: a slot written by an untrusted job is never leased to a
+trusted one. On prusik they live on the `fast/ci` ZFS pool; on other nodes on local disk. Slot
+leasing can reuse the current sccache slot lock mechanism. Cache contents are disposable, not
+backups.
+
+### Build-environment contract
+
+sccache hashes every `CARGO_*` environment variable except `CARGO_MAKEFLAGS`, `CARGO_BUILD_JOBS`,
+`CARGO_ENCODED_RUSTFLAGS` and `CARGO_REGISTRIES_*`
+([pitfall](../docs/troubleshooting/sccache-cargo-env-cache-keys.md)). Any difference between pool
+profiles splits the cache. The contract:
+
+- One script or action, sourced by every Rust job, fixes `CARGO_HOME`, `CARGO_INCREMENTAL=0`,
+  `RUSTC_WRAPPER`, `SCCACHE_BASEDIRS` and the workspace path shape.
+- Runner images set no `CARGO_*` variables. Settings such as CA bundles go in
+  `$CARGO_HOME/config.toml` (`[http] cainfo`), which sccache does not hash.
+- CI-specific profile settings (`debug = 0` for workspace crates) move into a named Cargo profile
+  in the repository instead of being appended at job time.
+- All runner images use the same `ci-runner` base digest, updated by one Renovate group, with the
+  pinned sccache preinstalled.
+
+Each change to the contract re-keys the cache once; schedule it like a toolchain bump and watch
+the hit rate recover on main. Other trusted build environments (for example the workstation, which
+gets 0 S3 hits today) can read the cache once they adopt the same contract.
+
+### Reusing CI outputs
+
+Because CI is test-bound, reusing results saves more than reusing compiler output.
+
+- **Validation result by git tree.** When Validation passes, CI records `HEAD^{tree}` with the
+  result. A push to main whose tree equals an already-validated PR head (an up-to-date squash
+  merge) can skip the test phase. Exact and cheap.
+- **Binaries by input hash.** Key: toolchain, `Cargo.lock`, profile, features, target and hashes of
+  the source directories of the crate's dependency closure (`cargo metadata`). Trusted main builds
+  publish; other jobs fetch instead of rebuilding. Today the `rust-binaries` artifact is keyed by
+  run with one-day retention.
+- **Test skipping by input hash** (later, optional). Extends the binary key with non-Rust inputs
+  (migrations, fixtures, service image versions). It is approximate (`include_str!`, `env!` and
+  files outside the crate can give a false pass), so use it for PRs only and keep full runs on main
+  or nightly. If it proves valuable, a hermetic build system is the rigorous version.
+- Upload the nextest `junit.xml` as the data source; it is written today but not kept.
 
 ## Target architecture
 
@@ -41,12 +121,14 @@ versions before implementation.
 Forgejo Actions queue
         |
         v
-KEDA Forgejo scaler -> ScaledJob(s) -> one runner pod per job
-                                          |
-                         +----------------+----------------+
-                         |                |                |
-                    MinIO sccache    OCI registry     dependency cache
-                    (existing)       (if needed)      (if needed)
+KEDA Forgejo scaler -> ScaledJob per profile -> one runner pod per job
+                                                   |
+                       admission (memory budget, priority) + slot lease
+                                                   |
+               +-------------------+---------------+---------------+
+               |                   |               |               |
+        per-node cache slots   MinIO sccache   OCI registry   result/artifact store
+        (trust-scoped)         (existing)                     (trusted writers)
 ```
 
 KEDA observes demand; the runner uses a unique, short-lived registration and exits after one job.
@@ -58,135 +140,105 @@ Verify scaler/API version compatibility, label matching, queued versus running j
 registration/revocation, concurrent claims and orphan reconciliation before rollout. Do not assume
 that KEDA itself manages runner identities or that each pod is bound to an exact queued job.
 
-Start with the existing supported runner image and execution model (runc). Use disk-backed
-emptyDir for workspace, Docker state and local cache; share mounts only within a single pod.
-Use a Kubernetes native sidecar for DinD where required, not fixed-PID polling. Host-mode jobs run
+Profiles: `light` (no DinD, small requests), `rust` (heavy, leased slot) and `docker` (DinD
+sidecar). Use a Kubernetes native sidecar for DinD, not fixed-PID polling. Host-mode jobs run
 inside the runner container, Docker-mode jobs consume the daemon cgroup; size both accordingly.
-Avoid introducing Kata, a new operator, a new storage system or an execution engine migration
-in the first pilot. Reconsider isolation separately; ephemeral pods alone are not a security sandbox.
 
-### Cache strategy
+### Admission and capacity
 
-| State | Initial pilot | Follow-up only if needed |
-| --- | --- | --- |
-| Compiler output | Per-job disk L0 + existing S3 L1 | Tune retention and quota from measurements |
-| Cargo registry/git and toolchain | Stable paths; pinned runner image where appropriate | Dependency proxy or scoped remote Actions cache |
-| Cargo target / incremental state | Disposable | Evaluate only if non-cacheable work regresses |
-| pnpm store and other dependencies | Disposable initially | Remote package/action cache |
-| Docker image store | Disposable DinD; pinned job/base images | Pull-through mirror for measured repeated pulls |
-| BuildKit layers | Measure cold build first | Registry cache, branch/trust scoped |
-| BuildKit cache mounts | Disposable | Targeted Dockerfile changes or independent builder if justified |
-| Forgejo Actions cache | Do not assume local cache survives | Shared compatible cache service if needed |
+- Requests must reflect measured peaks (heavy Rust ≈ 10–12 GiB, light jobs well under 2 GiB).
+  Low requests with high limits caused the memory incidents.
+- Use a memory budget per node that leaves room for the control plane, Forgejo, backups and other
+  bursty workloads. KEDA `maxReplicaCount` per profile is the simple form; a queueing layer such as
+  Kueue (quota plus priority: main > release > PR) is the option if several workloads must share
+  one budget.
+- Prefer worker nodes for heavy jobs; keep prusik for at most one heavy job until it has more RAM.
+- The pool only adds heavy-job throughput once capacity exists (more RAM on prusik, k8s-amd64-1
+  upgraded to 32 GiB, or another CI node). Until then its value is
+  clean state, isolation and elastic light jobs.
 
-Keep the existing sccache version, toolchain, profiles, flags, CARGO_HOME, CARGO_TARGET_DIR,
-path normalization and stable workspace shape for the first comparison. Do not change compiler
-cache keys inadvertently; see [Cargo environment pitfalls](../docs/troubleshooting/sccache-cargo-env-cache-keys.md).
-Preinstall the pinned sccache binary if the per-job bootstrap is measurable. Preserve the existing
-action contract, but ensure each job owns its daemon. Check that secondary S3 uploads complete
-before pod termination (the current L0-first policy can publish asynchronously); test graceful
-shutdown and remote unavailability, without treating background uploads as guaranteed durable.
-If needed, evaluate a synchronous write policy and measure its wall-time cost.
+### Trust and isolation
 
 Use distinct read-only and read/write identities enforced by the storage backend. Untrusted PRs
-must not receive a writable shared compiler cache or registry credential, even if an action sets
-a read-only flag. Separate trusted and untrusted execution pools/labels and verify Forgejo-side
+must not receive a writable shared compiler cache, result store or registry credential, even if an
+action sets a read-only flag. Separate trusted and untrusted pools/labels and verify Forgejo-side
 authorization; labels alone are not a security boundary. Do not expose registration credentials,
-Kubernetes service account tokens, host mounts or a host Docker socket to job code. Retain the
-existing trust restrictions until these checks pass. Cache contents are disposable, not backups.
+Kubernetes service account tokens, host mounts or a host Docker socket to job code. Cache contents
+are disposable, not backups.
+
+Start with runc. Ephemeral pods alone are not a sandbox; if untrusted jobs later need a sandboxed
+runtime (gVisor or Kata), benchmark Validation cold and warm under each first: file-heavy compiles
+and DinD are where sandbox overhead shows.
 
 For OCI builds, benchmark Buildx registry cache exports/imports (mode=max) using the existing
 registry, a compatible driver and separate cache references per image/platform/trust domain.
-Only trusted workflows publish shared main caches. Cache mounts are not automatically exported
-with registry layers. Avoid adding a persistent remote builder unless evidence warrants it.
+Only trusted workflows publish shared main caches.
 
 ## Migration phases
 
 | Phase | Deliverable | Exit gate |
 | --- | --- | --- |
-| 0. Baseline | Read-only inventory of effective Forgejo/runner/KEDA versions, queued labels, workflows, node capacity, disk and MinIO metrics | Representative warm and cold baseline; safe scheduling budget and trust model agreed |
-| 1. Pilot | Separate ScaledJob with exclusive pilot label, maxReplicaCount 1, minReplicaCount 0, capacity 1; retain both existing StatefulSets | One-job identity and sidecar lifecycle, cancellations, failure/timeout/orphan cleanup and scale-to-zero verified |
-| 2. Cache benchmark | Same commit and runner shape on persistent versus ephemeral workers; sccache S3 only as shared cache | Wall-time, cache publication, resource and backend gates met, or bottleneck identified |
-| 3. Targeted cache fixes | Registry BuildKit cache or dependency/image caching only for proven bottlenecks | Relevant workload meets gates without weakening trust boundaries |
-| 4. Progressive migration | Move eligible heavy Rust and OCI jobs by label, then consider short jobs and releases | Stable queue times and capacity through representative busy periods; release credentials verified |
-| 5. Retire legacy state | Remove unused StatefulSets and GC scripts in separate approved changes | No jobs depend on legacy labels or cache paths; rollback window completed |
-
-### Scheduling and lifecycle
-
-- Determine live allocatable CPU, RAM and ephemeral storage, non-CI peaks, eviction thresholds
-  and current namespace quota before admitting the pilot. Preserve the control plane and backup
-  workloads. Prefer a suitable worker, not the control-plane node, for heavy jobs.
-- A pilot can replace one drained legacy worker if coexistence exceeds safe capacity; do not
-  automatically increase quota or overcommit memory. Keep the other worker available.
-- Define CPU/memory/ephemeral-storage requests and limits for each container and emptyDir size
-  limits. Keep low-priority scheduling; avoid RAM-backed workspaces. Cap Cargo parallelism and
-  set per-profile maxReplicaCount based on actual node capacity, not queue depth alone.
-- Use bounded startup/registration retries, explicit active deadlines, completed Job TTL,
-  graceful termination and conservative retry/backoff semantics. Verify cancellation and
-  duplicate-job behavior before enabling retries; clean stale registrations after failures.
-- Start with one pilot profile. Split into light (no DinD where possible), Rust and Docker
-  profiles only where workflow requirements differ. If very short jobs regress, keep a small
-  warm worker or evaluate a supported warm-pool mechanism rather than forcing scale-to-zero.
+| 0. Baseline | Effective Forgejo/runner/KEDA versions, queued labels, per-job wall time and memory peaks, node headroom | Warm baseline per workflow; memory budget and trust model agreed |
+| 1. Environment contract | Shared env script, no `CARGO_*` in images, profile in `Cargo.toml`, one base digest, sccache baked in | Hit rate back to ≥ 95% on main after the one-time re-key |
+| 2. Light pool | ScaledJob `light` profile, maxReplicaCount 2, scale to zero; keep both StatefulSets | Registration lifecycle, cancellation, orphan cleanup; short jobs no slower than today |
+| 3. Leased slots | Per-node slot volumes and lease; one `rust` ScaledJob on a worker node, maxReplicaCount 1 | Same-commit Validation within 10% of the persistent worker, hit rate ≥ 90% |
+| 4. Output reuse | Tree-hash Validation results, input-keyed binaries, junit upload | Measured test/build time saved on main merges |
+| 5. Scale out | Raise maxReplicaCount per node as capacity grows; move heavy and Docker jobs | Stable queue times and no OOM/eviction through a busy week |
+| 6. Retire legacy | Remove StatefulSets and GC scripts in separate approved changes | No jobs depend on legacy labels or paths; rollback window completed |
 
 ## Benchmark and acceptance
 
 Run matched builds on the same node class, pinned image, toolchain, commit, job steps, compiler
-settings and concurrency. Measure cold and warm cache conditions separately; run at least five
-paired repetitions per representative workflow initially, more if variance is high. Do not clear
-shared caches or write benchmark data without deployment/benchmark approval.
+settings and concurrency. Measure cold and warm cache conditions separately; at least five paired
+repetitions per representative workflow, more if variance is high. Do not clear shared caches or
+write benchmark data without approval.
 
-Compare a warm persistent worker against an ephemeral worker with a cold L0 and warm S3; also
-measure an ephemeral cold-S3 run using a separately scoped cache if needed. Record checkout,
-dependency downloads, compilation, linking, tests, Docker pulls/build/push, teardown, queue wait
-and pod-ready latency. Include host-mode Rust validation, release builds, Docker builds and short
-jobs. Use per-job SCCACHE_STATS and existing Grafana/Prometheus/Loki dashboards; fill observability
-gaps for container jobs. A combined hit rate is not proof of cross-pod S3 reuse.
-
-Proposed acceptance thresholds (confirm after baseline; not measured guarantees):
+Record checkout, dependency downloads, compilation, linking, tests, Docker pulls/build/push,
+teardown, queue wait and pod-ready latency. Use per-job `SCCACHE_STATS` in Loki and the MinIO
+metrics. A combined hit rate is not proof of cross-pod S3 reuse.
 
 | Metric | Gate |
 | --- | --- |
 | Warm end-to-end job duration | Median regression at most 10% versus matched persistent baseline |
-| Rust cacheable hit rate | Target >=90% for matched warm workflows; investigate key mismatches |
-| Queue-to-completion latency | No regression for migrated workload; improve under concurrent load within safe capacity |
-| Scale-to-zero | No heavy worker pods when idle, after the configured completion/cleanup window |
-| Registration lifecycle | No stale registrations after cleanup window; one execution per job, no lost jobs |
-| Reliability | No unexpected OOM, eviction, failed image pulls, S3 rejected PUTs or cache-related job failures |
+| Rust cache hit rate | ≥ 95% push, ≥ 90% PR, matching today's levels |
+| Queue-to-completion latency | No regression; improves under concurrent load within safe capacity |
+| Scale-to-zero | No pool pods when idle, after the completion/cleanup window |
+| Registration lifecycle | No stale registrations; one execution per job, no lost jobs |
+| Reliability | No OOM, eviction, failed image pulls, rejected S3 PUTs or cache-related failures |
+| Node health | No new `MemAvailable` dips below the eviction-soft threshold on any node |
 | Storage and backups | No meaningful regression in MinIO latency, capacity headroom or backup health |
 | Security | Backend-enforced trust separation; no broad credentials in untrusted jobs |
 
-Monitor p95 latency and failure rate as well as median, and observe a representative busy week
-before retirement. Revisit quota and expiry only with measured demand, protecting the shared
-MinIO backup consumers. See [sccache observability](sccache-s3-observability.md) and
+Monitor p95 and failure rate as well as the median. See
+[sccache observability](sccache-s3-observability.md) and
 [follow-up checks](ci-runners-sccache-follow-up-todo.md).
 
 ## Rollback and approval boundaries
 
 - This PR contains documentation only. No live resources, Vault secrets, workflow labels or
   ArgoCD configuration are changed.
-- Implementation PRs should be small and independent; keep the pilot excluded from active
-  kustomization until an explicitly approved rollout. Validate rendered resources with
-  kustomize/Helm where applicable, pre-commit and a disposable integration environment.
+- Implementation PRs should be small and independent; keep the pool excluded from the active
+  kustomization until an explicitly approved rollout. Validate rendered resources and run
+  pre-commit.
 - Deploy via committed configuration and ArgoCD after approval. No direct kubectl mutations.
-- On regression, stop routing new jobs to the pilot, drain or cancel explicitly as appropriate,
-  revert the pilot GitOps change and restore legacy routing. Keep legacy registration,
-  configuration and caches intact throughout the pilot and rollback window.
+- On regression, stop routing new jobs to the pool, revert the GitOps change and restore legacy
+  routing. Keep legacy registration, configuration and caches intact throughout.
 - Do not delete PVCs/PVs or hostPath data as part of automated cleanup. Any storage retirement
-  requires a separate owner-approved operation; retained ZFS volumes need explicit accounting.
-- Do not retire the custom runner image until upstream feature parity, compatibility and release
-  workflows are verified.
+  requires a separate owner-approved operation.
 
-## Open decisions for implementation
+## Open decisions
 
-1. Current Forgejo scaler/API combination and least-privilege registration mechanism.
-2. Live worker headroom, safe pilot placement and whether one existing worker must be drained.
-3. Whether existing Calypso actions need changes to reliably publish S3 artifacts at exit.
-4. Whether short jobs justify a warm worker and whether any remote dependency cache is necessary.
-5. Registry cache compatibility and measured value; evaluate only after the sccache-first pilot.
+1. Forgejo scaler/API combination and least-privilege registration mechanism.
+2. Slot lease mechanism: per-node volumes with a lock file, or a small lease controller.
+3. Where the result and artifact store lives (Forgejo packages, MinIO bucket) and its retention.
+4. Capacity path for heavy jobs: prusik RAM, k8s-amd64-1 to 32 GiB, or a dedicated CI node.
+5. Whether untrusted jobs need a sandboxed runtime, and its measured cost.
 
 ## References
 
 - [KEDA Forgejo scaler](https://keda.sh/docs/2.21/scalers/forgejo/)
 - [Forgejo Actions runner documentation](https://forgejo.org/docs/next/admin/actions/)
 - [Kubernetes native sidecars](https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/)
+- [Kueue](https://kueue.sigs.k8s.io/docs/overview/)
 - [Docker BuildKit cache backends](https://docs.docker.com/build/cache/backends/)
 - [Repository deployment rules](../AGENTS.md)
