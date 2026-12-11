@@ -38,7 +38,7 @@ def main():
     assert spec["automountServiceAccountToken"] is False
     assert spec["terminationGracePeriodSeconds"] >= 30
     container = spec["containers"][0]
-    assert "ghcr.io/music-assistant/server:2.10.9@sha256:" in container["image"]
+    assert "ghcr.io/music-assistant/server:2.10.15@sha256:" in container["image"]
     assert any(m["mountPath"] == "/data" for m in container["volumeMounts"])
     assert ("PersistentVolumeClaim", "music-assistant-data") in kinds
     assert ("SnapshotSchedule", "music-assistant-zfs-backups") in kinds
