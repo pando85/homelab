@@ -20,7 +20,7 @@ helmCharts:
     version: 21.6.6
   - name: vector
     repo: https://helm.vector.dev
-    version: 0.62.1
+    version: 0.63.0
     releaseName: vector-agent
     namespace: loki
     includeCRDs: false
