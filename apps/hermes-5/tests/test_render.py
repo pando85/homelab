@@ -126,6 +126,14 @@ class RenderTest(unittest.TestCase):
         # the route carries the Forkline server only: no terminal, files, web and no memory
         self.assertEqual(route["toolsets"], ["forkline"])
         self.assertEqual(cfg["platform_toolsets"]["cron"], ["forkline"])
+        # output preferences are the owner's, and nothing persists worker text
+        self.assertEqual(cfg["display"]["tool_progress"], "off")
+        self.assertIs(cfg["streaming"]["enabled"], True)
+        self.assertIs(cfg["auxiliary"]["background_review"]["enabled"], False)
+        self.assertIs(cfg["curator"]["enabled"], False)
+        self.assertEqual((cfg["memory"]["memory_enabled"], cfg["memory"]["nudge_interval"]), (False, 0))
+        self.assertEqual(cfg["skills"]["creation_nudge_interval"], 0)
+        self.assertEqual(cfg["agent"]["max_turns"], 200)
         self.assertEqual(cfg["platform_toolsets"]["telegram"], ["forkline", "homelab-grafana"])
         for dangerous in ("terminal", "file", "web", "browser", "code_execution", "memory", "skills"):
             self.assertIn(dangerous, cfg["agent"]["disabled_toolsets"])

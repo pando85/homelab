@@ -16,6 +16,51 @@ custom_providers:
   - name: isidoro
     base_url: https://isidoro.grigri.cloud/v1
 
+# Output and behaviour preferences: the owner's standard, identical on hermes, hermes-2, hermes-3 and
+# hermes-4 (their volume configs agree on every key below), kept here so a new instance does not start
+# from Hermes' defaults. The one that matters most is display.tool_progress: the default announces every
+# tool call in Telegram. Documented, with how to check it, in docs/deployment/hermes-agent.md
+# ("Preferred output and display settings").
+display:
+  tool_progress: "off"            # no "running tool ..." messages in the chat
+  tool_preview_length: 0          # and no tool argument previews
+  streaming: true                 # stream the answer as it is written
+  interim_assistant_messages: true
+  long_running_notifications: true
+  background_process_notifications: concise
+  show_reasoning: false           # never show the model's reasoning
+  show_cost: false
+  runtime_footer:
+    enabled: false                # no model/context footer under answers
+streaming:
+  enabled: true
+session_reset:
+  mode: idle                      # a chat starts afresh after a day without messages
+  idle_minutes: 1440
+  at_hour: 4
+compression:
+  idle_compact_after_seconds: 1800
+  hygiene_hard_message_limit: 400
+telegram:
+  reactions: false
+  require_mention: true           # in groups only; a private chat always answers
+
+# Nothing persists what untrusted worker text says. The toolsets below already remove the memory and
+# skill tools; Hermes' automatic background review and the skill curator are separate forks with a
+# memory/skill tool whitelist of their own that ignore agent.disabled_toolsets, so they are switched off
+# here, together with the memory prompt injection and nudges. (The other instances keep them on.)
+auxiliary:
+  background_review:
+    enabled: false
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+  nudge_interval: 0
+skills:
+  creation_nudge_interval: 0
+curator:
+  enabled: false
+
 mcp_servers:
   # Forkline staging, direct, with a personal access token (secret/hermes-5/forkline-token).
   forkline:
@@ -51,6 +96,10 @@ mcp_servers:
 #    its own.
 # apps/hermes-5/tests/test_hermes_toolsets.py proves the result against the pinned Hermes code.
 agent:
+  max_turns: 200                  # per run (the Hermes default is 500)
+  clarify_timeout: 600
+  restart_drain_timeout: 180
+  verbose: false
   disabled_toolsets:
     - web
     - search

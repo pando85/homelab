@@ -266,6 +266,57 @@ credential is read when a model call is made, not at startup); only inference fa
 | Entry without `base_url`, wrong key, or unreadable file (root-owned) | 401 or "Permission denied" in the agent log; fix as in the troubleshooting doc above, then delete the pod |
 | Tier does not exist (`advanced` unconfirmed) | 404 / "model not found" with a valid key; change `model.default` |
 
+### Preferred output and display settings
+
+**The owner's standard for every new Hermes instance.** A new instance's `config.yaml` is seeded from
+Hermes' example file, whose defaults are chattier than what `hermes`, `hermes-2`, `hermes-3` and `hermes-4`
+use (those four agree on every key below; checked 2026-12-13 against their volume configs). The visible
+difference is `display.tool_progress`: the seed says `all`, so Telegram announces every tool call. Apply
+the list on every new instance:
+
+| Key | Value | Meaning |
+|---|---|---|
+| `display.tool_progress` | `off` | no "running tool ..." messages in the chat, only the answer (the seed has `all`) |
+| `display.tool_preview_length` | `0` | no tool argument previews |
+| `streaming.enabled` | `true` | stream the answer as it is written (the seed has `false`) |
+| `display.streaming` | `true` | same, in the CLI/TUI |
+| `display.interim_assistant_messages` | `true` | show the model's short in-between messages |
+| `display.long_running_notifications` | `true` | a note when a run takes long |
+| `display.background_process_notifications` | `concise` | short notices from background processes |
+| `display.show_reasoning` | `false` | never print the model's reasoning |
+| `display.show_cost` | `false` | no cost line |
+| `display.runtime_footer.enabled` | `false` | no model/context footer under answers |
+| `agent.max_turns` | `200` | tool-calling turns per run (the seed has `500`) |
+| `agent.clarify_timeout` | `600` | seconds to wait for an answer to a clarifying question (the seed has `3600`) |
+| `agent.restart_drain_timeout` | `180` | seconds a restart waits for running work (the seed has `0`) |
+| `session_reset.mode` / `idle_minutes` / `at_hour` | `idle` / `1440` / `4` | a chat starts afresh after a day without messages (the seed has `none`) |
+| `compression.idle_compact_after_seconds` | `1800` | compact the context after half an hour idle (the seed has `0`) |
+| `compression.hygiene_hard_message_limit` | `400` | hard cap of messages before compaction (the seed has `5000`) |
+| `telegram.reactions` | `false` | no emoji reactions on messages |
+| `telegram.require_mention` | `true` | in groups answer only when mentioned |
+
+Instances whose config lives on the volume: set each key with `hermes config set <key> <value>` through
+the privilege-dropping shim (`kubectl --context=grigri exec -n hermes-N hermes-N-0 -c hermes-N -- /opt/hermes/bin/hermes config set display.tool_progress off`),
+or edit `/opt/data/config.yaml` as the `hermes` user, then restart the gateway. For `hermes-5` the list is
+in Git (`apps/hermes-5/files/hermes-managed-config.yaml`), pinned like the model: a change in the
+dashboard for these keys is silently ignored.
+
+**Check it took effect** (reads the effective config, prints one value):
+
+```bash
+for k in display.tool_progress streaming.enabled agent.max_turns session_reset.mode; do
+  kubectl --context=grigri exec -n hermes-N hermes-N-0 -c hermes-N -- /opt/hermes/bin/hermes config get $k
+done
+```
+
+and send the bot a message that needs a tool: only the answer arrives, no tool progress lines.
+
+**Deliberately not part of the standard** (keys the others carry that an instance must decide on itself):
+`approvals.*` set to auto-approve and the confirmation prompts switched off (weaker safety prompts),
+`security.*`, `skills.disabled` and `skills.guard_agent_created: false`, `curator.enabled: true`, the
+memory and background-review settings (an instance that reads untrusted text, such as `hermes-5`, switches
+them off, see below), `model`/provider (previous section) and the browser, terminal and MCP sections.
+
 ### Configure Telegram
 
 Edit `/opt/data/.env` on the PVC:
@@ -477,7 +528,11 @@ execution, browser, web, skills management, memory, delegation and cron tools, a
 toolsets per entry point, the tool list each would get, and a control run without the managed config
 that shows the tools it excludes.
 
-Stateless Foreman: no memory (an injection carrier) and no scheduled run. Forkline is the ledger: the
+Stateless Foreman: no memory (an injection carrier) and no scheduled run. Besides the toolsets, the managed
+config switches off Hermes' automatic background review and the skill curator (`auxiliary.background_review.enabled`,
+`curator.enabled`), which fork a review agent with its own memory/skill tool whitelist that ignores
+`agent.disabled_toolsets`, plus the memory prompt injection and the nudge intervals. The other instances keep
+these on. Forkline is the ledger: the
 skill reads `list_events`, `get_task_result` and `list_tasks`, uses deterministic `h5-...` correlation
 ids and idempotency keys, and the owner can ask in Telegram to "catch up" after an outage. There is no
 reconcile cron job (a Hermes cron run has no memory, so it could not keep a cursor).
