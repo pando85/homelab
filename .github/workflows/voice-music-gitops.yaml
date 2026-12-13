@@ -39,7 +39,7 @@ jobs:
             > /tmp/music-assistant-rendered.yaml
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.15'
       - name: Validate manifest and device invariants
         run: |
           pip install PyYAML==6.0.3
@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.15'
       - name: Install the same ESPHome version used in the homelab
         run: pip install esphome==2026.11.1
       - name: Validate XVF3800 upstream packages with synthetic CI secrets
