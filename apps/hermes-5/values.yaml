@@ -6,7 +6,7 @@
 #   hermes-5                       the agent (dashboard 9119 behind OIDC, Telegram, webhook route)
 #   receiver                       Forkline -> Hermes webhook receiver (files/receiver.py), :8080
 #   mcp-gateway-token-refresher    keeps the Grafana MCP gateway token fresh (as apps/hermes)
-#   forkline-keeper                renews the Forkline event subscription (disabled, see below)
+#   forkline-keeper                renews the Forkline event subscription
 #
 # Configuration that is NOT on the PVC: /etc/hermes/config.yaml (Hermes managed scope) comes from
 # files/hermes-managed-config.yaml; secrets come from Vault through ExternalSecrets
@@ -225,7 +225,7 @@ app-template:
         # secrets: set `enabled: true` in the follow-up commit that creates the subscription.
         # It is the only container holding both the Forkline token and the signing secret.
         forkline-keeper:
-          enabled: false
+          enabled: true
           image:
             # renovate: datasource=docker depName=public.ecr.aws/docker/library/python
             repository: public.ecr.aws/docker/library/python
