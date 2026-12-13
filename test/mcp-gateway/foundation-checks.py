@@ -254,8 +254,9 @@ def main():
         declared = values["kanidm"]["workloadGroup"]["serviceMembers"]
         check("group members equal the declared service-account list",
               grp["spec"].get("members") == declared, str(grp["spec"].get("members")))
-        check("the only member is the EXISTING grafana-mcp service account (no new SA)",
-              declared == ["grafana-mcp"])
+        check("the members are the two workload service accounts that exchange for MCP bearers "
+              "(grafana-mcp of apps/hermes, hermes-5-mcp of apps/hermes-5) and nothing else",
+              declared == ["grafana-mcp", "hermes-5-mcp"])
 
     # ---- security context ----
     if main_container:

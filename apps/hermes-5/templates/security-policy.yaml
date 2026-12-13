@@ -1,0 +1,54 @@
+---
+# Envoy Gateway native OIDC against Kanidm + JWT authorization on the `access` claim.
+# Pattern: docs/conventions/gateway-api-routes.md ("Authentication")
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: hermes-5-internal
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: hermes-5-internal
+  oidc:
+    provider:
+      issuer: https://idm.grigri.cloud/oauth2/openid/hermes-5-envoy
+      # explicit endpoints: no OIDC discovery at translation time
+      authorizationEndpoint: https://idm.grigri.cloud/ui/oauth2
+      tokenEndpoint: https://idm.grigri.cloud/oauth2/token
+    clientID: hermes-5-envoy
+    clientSecret:
+      name: hermes-5-envoy-kanidm-oauth2-credentials
+    redirectURL: https://hermes-5.internal.grigri.cloud/oauth2/callback
+    # the default `/logout` would shadow the app's own path
+    logoutPath: /oauth2/logout
+    scopes: [openid, profile, email]
+    cookieNames:
+      accessToken: oidc-access-token
+      idToken: oidc-id-token
+  jwt:
+    providers:
+      - name: kanidm
+        issuer: https://idm.grigri.cloud/oauth2/openid/hermes-5-envoy
+        audiences: [hermes-5-envoy]
+        extractFrom:
+          cookies: [oidc-id-token]
+        remoteJWKS:
+          uri: https://idm.grigri.cloud/oauth2/openid/hermes-5-envoy/public_key.jwk
+        # nginx passes no identity headers to hermes-5: no claimToHeaders
+  authorization:
+    defaultAction: Deny
+    # `hermes-5-users` (owner only, templates/kanidm-group.yaml) is itself in the client scope map,
+    # so the scope map condition and this rule are the same single group check.
+    rules:
+      - name: allowed-access
+        action: Allow
+        principal:
+          jwt:
+            provider: kanidm
+            claims:
+              # claim map of the hermes-5-envoy client (members of hermes-5-users)
+              - name: access
+                valueType: StringArray
+                values:
+                  - hermes-5-envoy

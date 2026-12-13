@@ -1,0 +1,14 @@
+# Dashboard access group of this instance only, with no members in Git (person membership is added by
+# hand in Kanidm, docs/user-guide/kanidm.md "Group membership rules"). The other instances share
+# `hermes-users`, whose members are not recorded in this repo. The dashboard's config view
+# (GET /api/config) shows this instance's expanded Forkline token and route secret to whoever can log
+# in, so only the owner may be a member: `kanidm group add-members hermes-5-users <owner>`.
+---
+apiVersion: kaniop.rs/v1beta1
+kind: KanidmGroup
+metadata:
+  name: hermes-5-users
+spec:
+  kanidmRef:
+    name: kanidm
+    namespace: kanidm

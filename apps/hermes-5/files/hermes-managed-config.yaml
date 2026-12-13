@@ -1,0 +1,125 @@
+# Hermes "managed scope" layer for hermes-5 (mounted at /etc/hermes/config.yaml, see
+# docs/deployment/hermes-agent.md "Forkline external Foreman"). Managed values win over
+# /opt/data/config.yaml leaf by leaf and the agent cannot change them; everything else
+# (dashboard, personality) stays on the PVC. ${VAR} is resolved from the container environment,
+# so no secret is written here.
+# Inference: Isidoro (the Kiais model gateway, OpenAI-compatible), default tier `advanced`. Same shape
+# as hermes-4's volume config. Only the non-secret part lives here: the API key is read from
+# /opt/data/auth.json (credential_pool `custom:isidoro`), copied by hand from an existing instance
+# like on the others (docs/deployment/hermes-agent.md). The tier name `advanced` is not documented
+# in this repo (fast and balanced are): confirm it on first use.
+model:
+  default: advanced
+  provider: custom:isidoro
+  base_url: https://isidoro.grigri.cloud/v1
+custom_providers:
+  - name: isidoro
+    base_url: https://isidoro.grigri.cloud/v1
+
+mcp_servers:
+  # Forkline staging, direct, with a personal access token (secret/hermes-5/forkline-token).
+  forkline:
+    url: https://mcp.staging.forkline.dev/mcp
+    headers:
+      Authorization: "Bearer ${FORKLINE_TOKEN}"
+    enabled: true
+    timeout: 120
+    connect_timeout: 60
+  # Grigri Grafana through the homelab MCP gateway, the same way apps/hermes does it: OAuth
+  # tokens exchanged from a Kanidm service account by the mcp-gateway-token containers, which
+  # write /opt/data/mcp-tokens/homelab-grafana.json. Shape identical to what
+  # apps/hermes/files/mcp_gateway_merge.py writes.
+  homelab-grafana:
+    url: https://mcp.grigri.cloud/grafana/mcp
+    auth: oauth
+    oauth:
+      scope: mcp_grafana
+    enabled: true
+    timeout: 120
+    connect_timeout: 60
+
+# Tool surface of every entry point. Untrusted worker output reaches the agent through the webhook
+# route, Telegram, cron and the dashboard chat, and the pod environment holds the Forkline token,
+# the Telegram token, the route secret and the OIDC client secret. So no entry point gets a shell,
+# files, code execution, a browser or the web: the only tools are the two MCP servers (Forkline and
+# Grafana) plus todo and clarify.
+#  - agent.disabled_toolsets is subtracted last, for every platform (gateway, Telegram, webhook,
+#    cron and the dashboard chat, which runs the `cli` platform). Cron layers its own denylist
+#    (cronjob, messaging, clarify, memory) on top.
+#  - platform_toolsets pins each platform to explicit MCP server names, which Hermes treats as an
+#    allowlist. `webhook` is the default for routes without their own list; the route below sets
+#    its own.
+# apps/hermes-5/tests/test_hermes_toolsets.py proves the result against the pinned Hermes code.
+agent:
+  disabled_toolsets:
+    - web
+    - search
+    - x_search
+    - vision
+    - video
+    - image_gen
+    - video_gen
+    - bfl
+    - computer_use
+    - terminal
+    - skills
+    - browser
+    - cronjob
+    - file
+    - tts
+    - stt
+    - memory
+    - context_engine
+    - session_search
+    - project
+    - desktop_ui
+    - code_execution
+    - delegation
+    - homeassistant
+    - kanban
+    - discord
+    - discord_admin
+    - yuanbao
+    - feishu_doc
+    - feishu_drive
+    - spotify
+    - coding
+    - debugging
+    - safe
+
+platform_toolsets:
+  cli: [forkline, homelab-grafana]
+  telegram: [forkline, homelab-grafana]
+  webhook: [forkline]
+  cron: [forkline]
+
+platforms:
+  webhook:
+    enabled: true
+    extra:
+      # loopback only: the receiver sidecar of this pod is the one client
+      host: 127.0.0.1
+      port: 8644
+      rate_limit: 60
+      max_body_bytes: 131072
+      routes:
+        forkline:
+          secret: "${HERMES_FORKLINE_ROUTE_SECRET}"
+          # the Forkline staging account carries other work: only events of this Foreman's own
+          # pieces of work (correlation_id h5-...) start a run. Filters run before any LLM cost.
+          filters:
+            - field: data.correlation_id
+              regex: "^h5-"
+          skills: [forkline-foreman]
+          # replaces the default webhook toolset: the Forkline server only (no terminal, no files,
+          # no web, no memory: memory would carry injected text from untrusted workers into later
+          # runs). The Foreman keeps no state of its own, Forkline is the ledger.
+          toolsets: [forkline]
+          # the run's final answer goes to the owner's Telegram home channel; the skill answers
+          # [SILENT] unless a human is needed
+          deliver: telegram
+          prompt: |
+            Forkline event {name} (id {eventId}).
+            Task {data.task_id}, correlation_id {data.correlation_id}, repository {data.repository_id}.
+            Follow your forkline-foreman skill: read the task with get_task_result first and
+            decide from that, not from this event. Answer [SILENT] unless a human is needed.
