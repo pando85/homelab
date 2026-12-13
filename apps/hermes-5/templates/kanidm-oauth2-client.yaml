@@ -16,7 +16,7 @@ spec:
     - https://hermes-5.internal.grigri.cloud/auth/callback
 
   scopeMap:
-    - group: hermes-users
+    - group: hermes-5-users
       scopes:
         - openid
         - profile

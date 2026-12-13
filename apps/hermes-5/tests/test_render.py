@@ -59,6 +59,15 @@ class RenderTest(unittest.TestCase):
         sc = receiver["securityContext"]
         self.assertTrue(sc["runAsNonRoot"] and sc["readOnlyRootFilesystem"])
 
+    def test_model_provider_is_isidoro_advanced_and_carries_no_credential(self):
+        cfg = yaml.safe_load(self.docs[("ConfigMap", "hermes-5-managed")]["data"]["config.yaml"])
+        self.assertEqual((cfg["model"]["default"], cfg["model"]["provider"]), ("advanced", "custom:isidoro"))
+        self.assertEqual(cfg["custom_providers"], [{"name": "isidoro", "base_url": "https://isidoro.grigri.cloud/v1"}])
+        # the key comes from auth.json on the volume, like on hermes-2/3/4: no Vault entry, no env
+        for secret in (d for k, d in self.docs.items() if k[0] == "ExternalSecret"):
+            for item in secret["spec"]["data"]:
+                self.assertNotIn("isidoro", item["remoteRef"]["key"])
+
     def test_agent_never_sees_the_forkline_signing_secret(self):
         secrets = {k[1]: d for k, d in self.docs.items() if k[0] == "ExternalSecret"}
         agent = {d["secretKey"]: d["remoteRef"]["key"] for d in secrets["hermes-5-hermes-env"]["spec"]["data"]}
@@ -97,7 +106,12 @@ class RenderTest(unittest.TestCase):
         cfg = yaml.safe_load(self.docs[("ConfigMap", "hermes-5-managed")]["data"]["config.yaml"])
         self.assertEqual(sorted(cfg["mcp_servers"]), ["forkline", "homelab-grafana"])
         route = cfg["platforms"]["webhook"]["extra"]["routes"]["forkline"]
-        self.assertNotIn("terminal", route["toolsets"])
+        # the route carries the Forkline server only: no terminal, files, web and no memory
+        self.assertEqual(route["toolsets"], ["forkline"])
+        self.assertEqual(cfg["platform_toolsets"]["cron"], ["forkline"])
+        self.assertEqual(cfg["platform_toolsets"]["telegram"], ["forkline", "homelab-grafana"])
+        for dangerous in ("terminal", "file", "web", "browser", "code_execution", "memory", "skills"):
+            self.assertIn(dangerous, cfg["agent"]["disabled_toolsets"])
         self.assertEqual(cfg["platforms"]["webhook"]["extra"]["host"], "127.0.0.1")
         self.assertNotIn("whsec_", self.docs[("ConfigMap", "hermes-5-managed")]["data"]["config.yaml"])
 

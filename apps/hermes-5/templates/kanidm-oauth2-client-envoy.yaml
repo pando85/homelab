@@ -14,9 +14,9 @@ spec:
   origin: https://hermes-5.internal.grigri.cloud/
   redirectUrl:
     - https://hermes-5.internal.grigri.cloud/oauth2/callback
-  # same group nginx allows today (`allowed_groups=hermes-users@idm.grigri.cloud`)
+  # owner-only group of this instance (templates/kanidm-group.yaml), not the shared `hermes-users`
   scopeMap:
-    - group: hermes-users
+    - group: hermes-5-users
       scopes: [openid, profile, email]
   # per-app claim for the SecurityPolicy authorization: small, unlike the `groups` scope, which
   # lists every group of the person and overflowed the 4096 B `oidc-id-token` cookie
@@ -24,7 +24,7 @@ spec:
     - name: access
       joinStrategy: array
       valuesMap:
-        - group: hermes-users
+        - group: hermes-5-users
           values: [hermes-5-envoy]
   preferShortUsername: true
   strictRedirectUrl: true

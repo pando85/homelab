@@ -38,8 +38,8 @@ spec:
         # nginx passes no identity headers to hermes-5: no claimToHeaders
   authorization:
     defaultAction: Deny
-    # parity with nginx: `hermes-users` is itself in the oauth2-proxy client scope map, so the
-    # scope map condition and `allowed_groups` are the same single group check.
+    # `hermes-5-users` (owner only, templates/kanidm-group.yaml) is itself in the client scope map,
+    # so the scope map condition and this rule are the same single group check.
     rules:
       - name: allowed-access
         action: Allow
@@ -47,7 +47,7 @@ spec:
           jwt:
             provider: kanidm
             claims:
-              # claim map of the hermes-5-envoy client (members of hermes-users)
+              # claim map of the hermes-5-envoy client (members of hermes-5-users)
               - name: access
                 valueType: StringArray
                 values:

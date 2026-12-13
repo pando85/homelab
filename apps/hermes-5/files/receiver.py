@@ -16,7 +16,9 @@ cannot echo a challenge. This process sits in between:
 * forwards the body unchanged, signed again with key B, and answers Forkline 2xx only when
   Hermes accepted it, so a Hermes that is down or busy makes Forkline retry (30 s, 2 min,
   5 min, 10 min) instead of losing the event;
-* caps the body size, the connections and the request rates.
+* caps the body size, the connections, the time a client may take to send a request, the rate of
+  FAILED verifications (a separate bucket: unsigned traffic can never make a signed delivery get
+  429) and the rate of forwards to Hermes.
 
 It holds the two signing keys and nothing else: never the Forkline API token.
 Standard library only. Based on the receiver in the Forkline documentation
@@ -34,6 +36,7 @@ import json
 import logging
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -80,10 +83,12 @@ def verify(key: bytes, msg_id: str, timestamp: str, signature_header: str, body:
             return False
     except ValueError:
         return False
-    expected = sign(key, msg_id, timestamp, body)
+    expected = sign(key, msg_id, timestamp, body).encode()
     for entry in signature_header.split():
         version, _, _ = entry.partition(",")
-        if version == "v1" and hmac.compare_digest(entry, expected):
+        # bytes, not str: compare_digest raises TypeError on a non-ASCII str, and the header is
+        # attacker-controlled. Several entries (key rotation) are space separated.
+        if version == "v1" and hmac.compare_digest(entry.encode("utf-8", "replace"), expected):
             return True
     return False
 
@@ -166,7 +171,8 @@ class Config:
         self.max_body = int(env.get("MAX_BODY_BYTES", str(128 * 1024)))
         self.tolerance = int(env.get("TIMESTAMP_TOLERANCE_SECONDS", "300"))
         self.forward_timeout = float(env.get("FORWARD_TIMEOUT_SECONDS", "8"))
-        self.ingress_per_minute = int(env.get("INGRESS_PER_MINUTE", "240"))
+        self.failed_per_minute = int(env.get("FAILED_VERIFICATIONS_PER_MINUTE", "30"))
+        self.read_deadline = float(env.get("READ_DEADLINE_SECONDS", "10"))
         self.forward_per_minute = int(env.get("FORWARD_PER_MINUTE", "50"))
         self.max_connections = int(env.get("MAX_CONNECTIONS", "32"))
 
@@ -204,12 +210,9 @@ class Receiver:
         self.config = config
         self.forward = forward
         self.clock = clock
-        self.ingress = RateLimiter(config.ingress_per_minute)
+        self.failures = RateLimiter(config.failed_per_minute)
         self.forwards = RateLimiter(config.forward_per_minute)
         self.dedupe = Dedupe()
-
-    def admit(self) -> bool:
-        return self.ingress.allow(self.clock())
 
     def process(self, headers, body: bytes):
         """Return ``(status, json_body, extra_headers)`` for a POST to the event path."""
@@ -217,6 +220,11 @@ class Receiver:
         msg_id = headers.get("webhook-id", "")
         if not verify(self.config.inbound_key, msg_id, headers.get("webhook-timestamp", ""),
                       headers.get("webhook-signature", ""), body, now, self.config.tolerance):
+            # Only failures are limited, in their own bucket: a signed delivery never reaches this
+            # line, so an unsigned flood cannot push Forkline into 429s (20 consecutive failures
+            # suspend a subscription).
+            if not self.failures.allow(now):
+                return 429, {"error": "too many failed requests"}, {"Retry-After": "30"}
             LOG.warning("rejected request: invalid signature or timestamp")
             return 401, {"error": "invalid signature"}, {}
         try:
@@ -266,23 +274,50 @@ def make_handler(receiver: Receiver):
     config = receiver.config
 
     class Handler(BaseHTTPRequestHandler):
-        timeout = 5  # socket timeout: a slow client cannot hold a thread
+        timeout = 5  # idle timeout of one socket operation
         server_version = "forkline-receiver"
         sys_version = ""
+
+        def setup(self):
+            super().setup()
+            # Absolute deadline for receiving the request line, headers and body. The idle timeout
+            # above resets on every byte, so a client sending one byte every few seconds would
+            # hold its connection slot (and starve /healthz) for as long as it likes. A timer
+            # closes the socket instead; it is cancelled once the request has been read.
+            self._deadline = threading.Timer(config.read_deadline, self._abort)
+            self._deadline.daemon = True
+            self._deadline.start()
+
+        def _abort(self):
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        def _request_read(self):
+            self._deadline.cancel()
+
+        def finish(self):
+            self._deadline.cancel()
+            super().finish()
 
         def log_message(self, fmt, *args):  # request lines are logged by Receiver
             LOG.debug(fmt, *args)
 
         def _send(self, status, payload, extra=None):
+            self._request_read()
             data = json.dumps(payload).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Connection", "close")
-            for key, value in (extra or {}).items():
-                self.send_header(key, value)
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Connection", "close")
+                for key, value in (extra or {}).items():
+                    self.send_header(key, value)
+                self.end_headers()
+                self.wfile.write(data)
+            except OSError:  # the client left, or the read deadline closed the socket
+                self.close_connection = True
 
         def do_GET(self):  # noqa: N802
             if self.path == HEALTH_PATH:
@@ -293,9 +328,6 @@ def make_handler(receiver: Receiver):
         def do_POST(self):  # noqa: N802
             if self.path != EVENT_PATH:
                 self._send(404, {"error": "not found"})
-                return
-            if not receiver.admit():
-                self._send(429, {"error": "too many requests"}, {"Retry-After": "30"})
                 return
             if "Transfer-Encoding" in self.headers:
                 self._send(411, {"error": "Content-Length required"})
@@ -315,6 +347,7 @@ def make_handler(receiver: Receiver):
                 body = self.rfile.read(length)
             except OSError:
                 return
+            self._request_read()
             if len(body) != length:
                 self._send(400, {"error": "short body"})
                 return

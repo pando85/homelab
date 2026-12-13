@@ -7,7 +7,8 @@ extends the subscription and keeps the id and the position). Hermes Agent's webh
 no terminal, so this small container does it, on a schedule, with no LLM involved.
 
 It is the only component that holds both the Forkline token and the signing secret. It is
-rendered only when ``forklineSubscription.enabled`` is true in values.yaml.
+rendered only when ``app-template.controllers.hermes-5.containers.forkline-keeper.enabled`` is true
+in values.yaml.
 
 Environment: FORKLINE_TOKEN, FORKLINE_WEBHOOK_SECRET (``whsec_...``), and optional
 FORKLINE_API_URL, DELIVERY_URL, EVENT_TYPES, TTL_MS, REFRESH_SECONDS. Nothing secret is logged.

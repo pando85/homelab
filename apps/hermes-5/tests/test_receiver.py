@@ -5,8 +5,8 @@ The receiver runs as a real HTTP server on an ephemeral port in front of a fake 
 with throwaway secrets generated in-process (never printed). Covered: challenge echo, good and
 bad signature, stale timestamp, duplicate ``webhook-id``, oversized body, missing length, Hermes
 down or busy (Forkline must see a 5xx so it retries), re-signing, rate limits, and the keeper's
-request and schedule. Interoperability with Hermes' own Svix validation runs when
-``HERMES_SRC`` points at a checkout of the pinned Hermes release (skipped otherwise).
+request and schedule. Interoperability with Hermes' own Svix validation runs against the pinned
+Hermes release, fetched once into ``~/.cache/homelab-hermes`` (see ``hermes_source.py``).
 
 Run: ``python3 apps/hermes-5/tests/test_receiver.py``
 """
@@ -25,6 +25,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 FILES = os.path.join(HERE, "..", "files")
 
 
@@ -219,10 +220,72 @@ class ReceiverTest(unittest.TestCase):
             self.assertEqual(status, expected)
         self.assertEqual(len(self.hermes.requests), 1)
 
-    def test_ingress_rate_limit(self):
-        self.core.ingress = receiver.RateLimiter(2)
+    def test_only_failed_verifications_are_rate_limited(self):
+        self.core.failures = receiver.RateLimiter(2)
         statuses = [self.post(b"{}", {"Content-Length": "2"})[0] for _ in range(3)]
         self.assertEqual(statuses, [401, 401, 429])
+
+    def test_an_unsigned_flood_does_not_starve_a_signed_delivery(self):
+        self.core.failures = receiver.RateLimiter(2)
+        for _ in range(50):
+            self.post(b"{}", {"Content-Length": "2"})
+        self.assertEqual(self.post(b"{}", {"Content-Length": "2"})[0], 429)  # the flood is limited
+        body = self.event()
+        for index in range(5):  # signed deliveries still go through, one after the other
+            status, _, _ = self.post(body, self.signed(body, msg_id=f"evt_flood_{index}"))
+            self.assertEqual(status, 200, index)
+        self.assertEqual(len(self.hermes.requests), 5)
+
+    def test_several_signatures_in_one_header_during_a_key_rotation(self):
+        body = self.event()
+        headers = self.signed(body)
+        old = receiver.sign(receiver.decode_secret(new_secret()), "evt_1", headers["webhook-timestamp"], body)
+        for header in (old + " " + headers["webhook-signature"], headers["webhook-signature"] + " " + old):
+            self.assertEqual(self.post(body, {**headers, "webhook-signature": header}, )[0], 200)
+            self.hermes.requests.clear()
+            self.core.dedupe = receiver.Dedupe()
+        self.assertEqual(self.post(body, {**headers, "webhook-signature": old})[0], 401)
+
+    def test_non_ascii_signature_header_is_a_401_not_a_crash(self):
+        body = self.event()
+        headers = self.signed(body)
+        sock = __import__("socket").create_connection(("127.0.0.1", self.port), timeout=5)
+        raw = "".join(f"{k}: {v}\r\n" for k, v in headers.items() if k != "webhook-signature")
+        sock.sendall(b"POST /hooks/forkline HTTP/1.1\r\nContent-Length: " + str(len(body)).encode()
+                     + b"\r\n" + raw.encode() + "webhook-signature: v1,caf\u00e9\r\n\r\n".encode("latin-1")
+                     + body)
+        self.assertIn(b" 401 ", sock.recv(4096).split(b"\r\n")[0])
+        sock.close()
+        self.assertEqual(receiver.verify(receiver.decode_secret(self.inbound), "id", str(int(time.time())),
+                                         "v1,caf\u00e9 v1,\ud800", b"{}", time.time(), 300), False)
+        self.assertEqual(self.post(body, self.signed(body))[0], 200)  # and the receiver still works
+
+    def test_trickling_client_is_cut_off_at_an_absolute_deadline(self):
+        import socket
+        self.start(READ_DEADLINE_SECONDS="1.5", MAX_CONNECTIONS="2")
+        socks = []
+        for _ in range(2):  # fills both slots; each byte arrives well inside the 5 s idle timeout
+            sock = socket.create_connection(("127.0.0.1", self.port), timeout=10)
+            sock.sendall(b"POST /hooks/forkline HTTP/1.1\r\nContent-Length: 100\r\n")
+            socks.append(sock)
+        started = time.time()
+        closed_at = None
+        while time.time() - started < 6:
+            time.sleep(0.4)
+            try:
+                for sock in socks:
+                    sock.sendall(b"X-Slow: 1\r\n")  # one small write every 0.4 s
+            except OSError:
+                closed_at = time.time() - started
+                break
+        self.assertIsNotNone(closed_at, "the receiver kept a trickling connection open")
+        self.assertLess(closed_at, 4)
+        health = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)  # slots are free again
+        health.request("GET", "/healthz")
+        self.assertEqual(health.getresponse().status, 200)
+        health.close()
+        for sock in socks:
+            sock.close()
 
     def test_non_object_json_and_bad_id(self):
         body = b"[1, 2]"
@@ -329,26 +392,49 @@ class KeeperTest(unittest.TestCase):
         self.assertEqual(seen["body"]["delivery"]["url"], "https://x.test/hooks/forkline")
 
 
-@unittest.skipUnless(os.environ.get("HERMES_SRC"), "set HERMES_SRC to a Hermes checkout")
 class HermesInteropTest(unittest.TestCase):
-    """The re-signed request must pass Hermes' own Svix validation, unchanged."""
+    """The re-signed request must pass Hermes' own Svix validation, unchanged.
 
-    def test_hermes_accepts_the_forwarded_request(self):
-        sys.path.insert(0, os.environ["HERMES_SRC"])
-        from gateway.platforms.webhook import WebhookAdapter  # type: ignore
+    Runs the pinned Hermes release in a subprocess (``hermes_source.locate`` fetches it once into
+    ``~/.cache/homelab-hermes``; skipped with the reason when that is impossible, for example
+    offline without ``HERMES_SRC``/``HERMES_PYTHON``).
+    """
 
+    CHECK = r"""
+import json, os, sys
+sys.path.insert(0, os.environ["H_SRC"])
+from gateway.platforms.webhook import WebhookAdapter
+adapter = WebhookAdapter.__new__(WebhookAdapter)
+args = json.loads(sys.stdin.read())
+body = args["body"].encode()
+print("RESULT", adapter._validate_svix_signature(body=body + args["extra"].encode(), secret=args["secret"],
+      msg_id="evt_1", timestamp=args["stamp"], signature_header=args["signature"]))
+"""
+
+    def validate(self, extra: str) -> bool:
+        import hermes_source
+        import subprocess
+
+        src, python = hermes_source.locate()
         secret = new_secret()
         body = ReceiverTest.event()
         stamp = str(int(time.time()))
-        key = receiver.decode_secret(secret)
-        adapter = WebhookAdapter.__new__(WebhookAdapter)
-        ok = adapter._validate_svix_signature(
-            body=body, secret=secret, msg_id="evt_1", timestamp=stamp,
-            signature_header=receiver.sign(key, "evt_1", stamp, body))
-        self.assertTrue(ok)
-        self.assertFalse(adapter._validate_svix_signature(
-            body=body + b" ", secret=secret, msg_id="evt_1", timestamp=stamp,
-            signature_header=receiver.sign(key, "evt_1", stamp, body)))
+        signature = receiver.sign(receiver.decode_secret(secret), "evt_1", stamp, body)
+        done = subprocess.run(
+            [python, "-I", "-c", self.CHECK], input=json.dumps(
+                {"body": body.decode(), "extra": extra, "secret": secret, "stamp": stamp,
+                 "signature": signature}),
+            env={"PATH": os.environ.get("PATH", ""), "H_SRC": src}, capture_output=True, text=True,
+            timeout=120)
+        lines = [line for line in done.stdout.splitlines() if line.startswith("RESULT ")]
+        self.assertTrue(lines, done.stderr[-1500:])
+        return lines[-1] == "RESULT True"
+
+    def test_hermes_accepts_the_forwarded_request(self):
+        self.assertTrue(self.validate(""))
+
+    def test_hermes_rejects_a_changed_body(self):
+        self.assertFalse(self.validate(" "))
 
 
 if __name__ == "__main__":
