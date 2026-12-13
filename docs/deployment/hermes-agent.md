@@ -225,26 +225,28 @@ custom_providers:
 
 **The key.** It is one API key for all instances. It lives **only** in `/opt/data/auth.json` of each
 volume, under `credential_pool` -> `custom:isidoro`; it is not in Vault, not in `config.yaml`, not in
-Git. Copy that entry from an existing instance (here from `hermes-4` to `hermes-N`), never
-`config.yaml`. The key passes through a private temporary file on your machine and nowhere else:
+Git. Copy `auth.json` (never `config.yaml`) from an existing instance (here `hermes-4` to `hermes-N`)
+as a direct pod-to-pod pipe, so the content never lands in a file on your machine or on screen. Do not
+overwrite an `auth.json` the new instance already has:
 
 ```bash
-umask 077; AUTH=$(mktemp)
-kubectl --context=grigri exec -n hermes-4 hermes-4-0 -- cat /opt/data/auth.json | python3 -I -c '
-import json, sys
-d = json.load(sys.stdin)
-json.dump({"version": d.get("version", 1),
-           "credential_pool": {"custom:isidoro": d["credential_pool"]["custom:isidoro"]}}, sys.stdout)' > "$AUTH"
-kubectl --context=grigri cp "$AUTH" hermes-N/hermes-N-0:/opt/data/auth.json -c hermes-N   # -c: pods with sidecars
-kubectl --context=grigri exec -n hermes-N hermes-N-0 -c hermes-N -- sh -c 'chown hermes:hermes /opt/data/auth.json && chmod 600 /opt/data/auth.json'
-shred -u "$AUTH"; unset AUTH
+K="kubectl --context=grigri"
+$K exec -n hermes-N hermes-N-0 -c hermes-N -- test -e /opt/data/auth.json && echo "exists: stop"
+$K exec -n hermes-4 hermes-4-0 -c hermes-4 -- stat -c '%u:%g %a' /opt/data/auth.json    # owner and mode of the source
+$K exec -n hermes-4 hermes-4-0 -c hermes-4 -- cat /opt/data/auth.json | \
+  $K exec -i -n hermes-N hermes-N-0 -c hermes-N -- sh -c 'umask 077; cat > /opt/data/auth.json.tmp && mv /opt/data/auth.json.tmp /opt/data/auth.json'
+$K exec -n hermes-N hermes-N-0 -c hermes-N -- chown <uid>:<gid> /opt/data/auth.json   # the source's owner, usually hermes:hermes, mode 600
+for ns in hermes-4 hermes-N; do $K exec -n $ns $ns-0 -c $ns -- sha256sum /opt/data/auth.json; done   # hashes must match
 ```
 
-(The older instances copied the whole file; the filtered form above leaves other providers'
-credentials behind. The entry must carry `base_url`, see
-[auth troubleshooting](../troubleshooting/hermes-authentication-credential-issues.md).) Restart the
-pod afterwards (`kubectl --context=grigri delete pod hermes-N-0 -n hermes-N`; the in-memory
-credential cache is not refreshed by a gateway restart).
+The whole file also carries the credentials of other providers the source instance uses; if the new
+instance should only hold the Isidoro one, filter the stream through
+`python3 -I -c 'import json,sys; d=json.load(sys.stdin); json.dump({"version": d.get("version", 1), "credential_pool": {"custom:isidoro": d["credential_pool"]["custom:isidoro"]}}, sys.stdout)'`
+in the middle of the pipe (the hashes then differ by design). The entry must carry `base_url`, see
+[auth troubleshooting](../troubleshooting/hermes-authentication-credential-issues.md). Hermes reads
+the credential when a model call is made, so a fresh instance needs no restart; if a stale credential
+state was cached (an earlier 401), delete the pod (`kubectl --context=grigri delete pod hermes-N-0 -n
+hermes-N`), since a gateway restart does not clear it.
 
 **Verify** inference works (a one-shot prompt through the configured provider and model):
 
@@ -384,9 +386,9 @@ internal gateway on ports 443 and 10443, and the carve-out of `192.168.193.13` f
 ranges. Done for staging only in `multivara/gitops` PRs #370 and #371. Production never calls a
 private address. The callback URL must be `https` on 443 with an exact host and path.
 
-**4. Kanidm.** Two things, both declarative except membership:
-- Dashboard login: `hermes-5-users` (KanidmGroup, no members in Git). Add yourself by hand once:
-  `kanidm group add-members hermes-5-users <you>`; until then the dashboard answers 403.
+**4. Kanidm.** Declarative, except group membership, which is added in step 8:
+- Dashboard login: `hermes-5-users` (KanidmGroup, no members in Git, created by the chart sync of
+  step 6).
 - Grafana: the Kanidm service account `hermes-5-mcp` is only useful when its name is on the
   authoritative `serviceMembers` line of `apps/mcp-gateway/values.yaml`
   (`[grafana-mcp, hermes-5-mcp]`), which puts it in the `mcp-gateway-agents` group. That group
@@ -420,12 +422,17 @@ Grafana MCP connected in the agent log (`/reload-mcp` in Telegram after the firs
 The first Grafana call makes Grafana create a Viewer user for the new service account (`auth.jwt` auto
 sign-up); this is expected.
 
-**8. Manual steps on the volume (owner).** Only one: the Isidoro key. Copy the `custom:isidoro` entry of
-`auth.json` from an existing instance with the exact command in "Model provider: Isidoro" above, delete
-the pod, and run its verification one-shot. The model is already in Git (`advanced` on Isidoro: the
-tier name is unconfirmed, see that section). Nothing else is copied: not `config.yaml`, not `.env`.
+**8. Manual steps (owner).** Two, after the sync of step 6 created the group and the pod:
+- The Isidoro key: copy `auth.json` from an existing instance with the
+  exact command in "Model provider: Isidoro" above, delete the pod only if a stale state is cached, and run its verification one-shot.
+  The model is already in Git (`advanced` on Isidoro: the tier name is unconfirmed, see that section).
+  Nothing else is copied: not `config.yaml`, not `.env`. **The model changes only in Git**: the managed
+  config pins `model.default`, `model.provider` and `model.base_url`, so picking another model in the
+  dashboard is silently ignored.
+- Dashboard access: `kanidm group add-members hermes-5-users <you>`; until then the dashboard answers
+  403. Then send the bot one message from an allowed Telegram account (step 2).
 
-**9. Subscription (enable the keeper).** Set
+**9. Subscription (enable the keeper), once steps 7 and 8 are healthy.** Set
 `app-template.controllers.hermes-5.containers.forkline-keeper.enabled: true` (it also renders the
 keeper's ExternalSecret `hermes-5-forkline-keeper`). The keeper sends the subscribe request on start
 and renews it every few hours (a token subscription lives at most 7 days, `refresh_before` at 80%), with
@@ -493,6 +500,12 @@ What stays exposed:
 - The gateway group (`mcp-gateway-agents`) also grants the Firecrawl and Context7 scopes
   (owner-approved); the Foreman has no tool that uses them.
 - `advanced` (the model tier) is unconfirmed until first use.
+- **Dashboard chat toolset.** The chat in the dashboard is built by the TUI gateway (`tui_gateway`) from the
+  `cli` pin plus the `project` toolset (three workspace-registry tools behind the `tool_search` bridge; no
+  shell, files or web), and it does **not** apply `agent.disabled_toolsets`. If loading the config throws it
+  falls back to every toolset. The `cli` pin is therefore the only control on that path, and the dashboard
+  is owner only (`hermes-5-users`). `test_hermes_toolsets.py` runs `tui_gateway`'s own toolset construction
+  and asserts exactly the pin plus `project`; it cannot test the failure fallback.
 
 ### Troubleshooting
 
@@ -508,7 +521,7 @@ What stays exposed:
 | Pod in `CreateContainerConfigError` | A Vault entry is missing or misnamed (`kubectl --context=grigri describe externalsecret -n hermes-5`). |
 | Agent answers 401 from `isidoro.grigri.cloud`, or "model not found" | `auth.json` missing, wrong or root-owned, or the tier does not exist: see "Model provider: Isidoro". |
 | `hermes-5.internal.grigri.cloud` does not resolve | The `external-dns.kubernetes.io/enabled: "true"` annotation is missing on the HTTPRoute (no wildcard DNS). |
-| Dashboard login answers 403 | Your account is not in `hermes-5-users` (step 4). |
+| Dashboard login answers 403 | Your account is not in `hermes-5-users` (step 8). |
 
 ### To verify on the first live delivery
 

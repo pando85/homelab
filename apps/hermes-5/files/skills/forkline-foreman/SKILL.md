@@ -113,9 +113,11 @@ There is no scheduled run. A delivery is retried for about 17 minutes and then l
 long outage (or when the owner suspects missed events) the owner says "catch up". Then:
 
 1. `list_events` with `types: [task.completed, task.failed, task.cancelled, task.suspended]` and
-   no cursor, page with `next_cursor` until the page is empty or the events are newer than 24
-   hours, and keep only events from the last 24 hours whose `correlation_id` starts with `h5-`.
-   Deduplicate on the event `id`. If a page says `truncated: true`, also read `list_tasks`.
+   no cursor (the feed starts at the oldest events Forkline keeps), page with `next_cursor` through
+   to the end of the feed, an empty page. There is no age filter, so you have to read all of it.
+   Act only on events from the last 24 hours (by their timestamp) whose `correlation_id` starts
+   with `h5-`; ignore older ones. Deduplicate on the event `id`. If a page says `truncated: true`,
+   also read `list_tasks`.
 2. Handle each one exactly as in "When an event arrives": read the task first, then decide. Every
    call uses the deterministic keys above, so work that was already handled is not started twice.
 3. Report in one message what you found and did, or `[SILENT]` equivalent: "nothing missed".

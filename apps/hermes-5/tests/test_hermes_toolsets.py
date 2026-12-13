@@ -70,6 +70,17 @@ if webhook is not None and webhook.enabled:
     enabled = _get_platform_tools(routed, "webhook")
     out["route"] = {"override": override, "toolsets": sorted(enabled), "tools": tools(enabled, agent_disabled)}
 
+# the dashboard chat: its PTY runs the TUI, whose gateway builds the toolset list itself
+# (tui_gateway/server.py::_load_enabled_toolsets) and hands it to the agent without
+# agent.disabled_toolsets. A None result means "every toolset" (config load failed).
+import tui_gateway.server as tui
+tui_enabled = tui._load_enabled_toolsets()
+out["tui"] = {"toolsets": None if tui_enabled is None else sorted(tui_enabled),
+              "tools": None if tui_enabled is None else tools(tui_enabled, []),
+              # behind the tool_search bridge: what the bridge can reach
+              "catalog": None if tui_enabled is None else sorted(t["function"]["name"] for t in get_tool_definitions(
+                  enabled_toolsets=sorted(tui_enabled), quiet_mode=True, skip_tool_search_assembly=True))}
+
 from hermes_cli.runtime_provider import resolve_runtime_provider
 try:
     runtime = resolve_runtime_provider(requested=None)
@@ -99,10 +110,12 @@ def probe(managed: bool, auth: dict | None = None) -> dict:
         }
         done = subprocess.run([python, "-I", "-c", PROBE], env=env, cwd=home, capture_output=True,
                               text=True, timeout=300)
-    lines = [line for line in done.stdout.splitlines() if line.startswith("RESULT ")]
-    if not lines:
+    # importing tui_gateway moves stdout to stderr, so look in both
+    output = done.stdout + "\n" + done.stderr
+    marker = output.rfind("RESULT ")
+    if marker < 0:
         raise AssertionError("probe failed:\n" + done.stderr[-2000:])
-    return json.loads(lines[-1][len("RESULT "):])
+    return json.loads(output[marker + len("RESULT "):].splitlines()[0])
 
 
 class ToolsetTest(unittest.TestCase):
@@ -124,6 +137,16 @@ class ToolsetTest(unittest.TestCase):
                     "route": {"forkline"}}
         for entry, servers in expected.items():
             self.assertEqual(set(self.managed[entry]["toolsets"]), servers, entry)
+
+    def test_dashboard_chat_built_by_tui_gateway_gets_the_pin_plus_project_tools_only(self):
+        """The TUI gateway ignores agent.disabled_toolsets: the `cli` pin is the only control there."""
+        tui = self.managed["tui"]
+        self.assertIsNotNone(tui["toolsets"], "tui_gateway fell back to every toolset")
+        self.assertEqual(set(tui["toolsets"]), MCP | {"project"})
+        # the project tools (project_create/list/switch: a registry of workspaces, no shell or files)
+        # sit behind the tool_search bridge, which can reach nothing else
+        self.assertEqual(tui["catalog"], ["project_create", "project_list", "project_switch"])
+        self.assertLessEqual(set(tui["tools"]), {"tool_search", "tool_describe", "tool_call"})
 
     def test_the_route_override_is_what_the_adapter_returns(self):
         self.assertEqual(self.managed["route"]["override"], ["forkline"])

@@ -1,7 +1,7 @@
 """Locate (or fetch once) the pinned Hermes release for tests that run its real code.
 
 The tag is read from ``values.yaml`` so the tests follow the image. The source is shallow-cloned and
-a small virtualenv (``aiohttp``, ``pyyaml``, ``requests``, ``httpx``: without the last two the web and
+a small virtualenv (``aiohttp``, ``pyyaml``, ``requests``, ``httpx``, ``python-dotenv``: without the last two the web and
 terminal tools do not even register, which would make a tool-surface test pass for the wrong reason) is built under ``$HERMES_CACHE_DIR`` (default
 ``~/.cache/homelab-hermes/<tag>``) the first time; later runs reuse it. ``HERMES_SRC`` (checkout) and
 ``HERMES_PYTHON`` (an interpreter with those packages) override it, e.g. offline. When the source
@@ -18,7 +18,8 @@ import unittest
 
 CHART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 REPO_URL = "https://github.com/NousResearch/hermes-agent.git"
-DEPENDENCIES = ["aiohttp==3.14.5", "PyYAML==6.0.4", "requests==2.34.2", "httpx==0.29.0"]
+DEPENDENCIES = ["aiohttp==3.14.5", "PyYAML==6.0.4", "requests==2.34.2", "httpx==0.29.0",
+                "python-dotenv"]
 
 
 def pinned_tag() -> str:
