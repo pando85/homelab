@@ -1,0 +1,56 @@
+# Hermes "managed scope" layer for hermes-5 (mounted at /etc/hermes/config.yaml, see
+# docs/deployment/hermes-agent.md "Forkline external Foreman"). Managed values win over
+# /opt/data/config.yaml leaf by leaf and the agent cannot change them; everything else
+# (model, dashboard, personality) stays on the PVC. ${VAR} is resolved from the container
+# environment, so no secret is written here.
+mcp_servers:
+  # Forkline staging, direct, with a personal access token (secret/hermes-5/forkline-token).
+  forkline:
+    url: https://mcp.staging.forkline.dev/mcp
+    headers:
+      Authorization: "Bearer ${FORKLINE_TOKEN}"
+    enabled: true
+    timeout: 120
+    connect_timeout: 60
+  # Grigri Grafana through the homelab MCP gateway, the same way apps/hermes does it: OAuth
+  # tokens exchanged from a Kanidm service account by the mcp-gateway-token containers, which
+  # write /opt/data/mcp-tokens/homelab-grafana.json. Shape identical to what
+  # apps/hermes/files/mcp_gateway_merge.py writes.
+  homelab-grafana:
+    url: https://mcp.grigri.cloud/grafana/mcp
+    auth: oauth
+    oauth:
+      scope: mcp_grafana
+    enabled: true
+    timeout: 120
+    connect_timeout: 60
+
+platforms:
+  webhook:
+    enabled: true
+    extra:
+      # loopback only: the receiver sidecar of this pod is the one client
+      host: 127.0.0.1
+      port: 8644
+      rate_limit: 60
+      max_body_bytes: 131072
+      routes:
+        forkline:
+          secret: "${HERMES_FORKLINE_ROUTE_SECRET}"
+          # the Forkline staging account carries other work: only events of this Foreman's own
+          # pieces of work (correlation_id h5-...) start a run. Filters run before any LLM cost.
+          filters:
+            - field: data.correlation_id
+              regex: "^h5-"
+          skills: [forkline-foreman]
+          # replaces the default webhook toolset: the Forkline server and the memory ledger only
+          # (no terminal, no files, no web) because event data comes from untrusted workers
+          toolsets: [forkline, memory]
+          # the run's final answer goes to the owner's Telegram home channel; the skill answers
+          # [SILENT] unless a human is needed
+          deliver: telegram
+          prompt: |
+            Forkline event {name} (id {eventId}).
+            Task {data.task_id}, correlation_id {data.correlation_id}, repository {data.repository_id}.
+            Follow your forkline-foreman skill: read the task with get_task_result first and
+            decide from that, not from this event. Answer [SILENT] unless a human is needed.

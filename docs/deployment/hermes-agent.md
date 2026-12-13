@@ -26,6 +26,9 @@ Parameterize by instance name `N` (e.g., `hermes`, `hermes-2`, `hermes-3`):
 | Snapshot Schedule | `hermes-N-zfs-backups` |
 | Backup label | `backup: hermes-N-zfs` |
 
+`hermes-5` is the exception to "copy from an existing instance": see
+[Forkline external Foreman](#forkline-external-foreman-hermes-5).
+
 ## Step-by-Step Deployment
 
 ### 1. Create the Chart Directory
@@ -248,6 +251,139 @@ kubectl --context=grigri exec -n hermes-N hermes-N-0 -- /opt/hermes/.venv/bin/he
 # Check logs
 kubectl --context=grigri logs -n hermes-N hermes-N-0 --tail=50
 ```
+
+## Forkline external Foreman (`hermes-5`)
+
+`apps/hermes-5` is a Hermes Agent that coordinates **Forkline staging** runners from outside: it
+starts worker tasks through the Forkline MCP server, is woken by a signed webhook when a worker
+ends, reads the result and tells the owner on Telegram only when a human is needed. Unlike
+`hermes` to `hermes-4`, its configuration is in Git (managed scope, secrets from Vault) instead of
+copied onto the PVC.
+
+```text
+Forkline staging worker --HTTPS 443--> Envoy internal (192.168.193.13)
+   POST https://hermes-5.internal.grigri.cloud/hooks/forkline   (Exact path, POST only, no OIDC)
+        |
+        v   pod hermes-5 (Kata, prusik)
+   receiver :8080   verify Standard Webhooks signature + timestamp, echo the subscription
+        |           challenge, dedupe on webhook-id, size/rate caps, re-sign (Svix headers)
+        v   127.0.0.1:8644   (Hermes webhook platform, bound to loopback only)
+   hermes-5 agent   route `forkline`: only correlation_id h5-*, toolsets forkline + memory,
+        |           skill forkline-foreman, answer -> Telegram (or [SILENT])
+        +--> https://mcp.staging.forkline.dev/mcp          Bearer = Forkline PAT (direct)
+        +--> https://mcp.grigri.cloud/grafana/mcp          OAuth via the homelab MCP gateway
+```
+
+What is where:
+
+| Piece | Source |
+|---|---|
+| `/etc/hermes/config.yaml` (MCP servers, webhook route) | `apps/hermes-5/files/hermes-managed-config.yaml`, Hermes managed scope: wins over the PVC `config.yaml` leaf by leaf, agent cannot change it |
+| Foreman skill | `apps/hermes-5/files/skills/forkline-foreman/SKILL.md`, copied to `/opt/data/skills/` by an init container on every start |
+| Receiver | `apps/hermes-5/files/receiver.py` (stdlib Python, sidecar), tests `apps/hermes-5/tests/test_receiver.py` |
+| Grafana MCP | same pattern as `apps/hermes`: Kanidm service account `hermes-5-mcp` (token Secret `hermes-5-mcp-token`), `files/mcp_gateway_token.py` (byte-identical copy, guarded by `tests/test_render.py`) as init container + refresher sidecar, member of `mcp-gateway-agents` in `apps/mcp-gateway/values.yaml` |
+| Secrets | ExternalSecrets (`templates/external-secrets.yaml`) |
+
+### Vault entries (owner creates them; KV v2 mount `secret`)
+
+```bash
+export VAULT_ADDR=https://vault.internal.grigri.cloud
+# Forkline staging PAT: name hermes-5-foreman, scopes runners:read runners:write repositories:read
+# events:write, expiry <= 90 days (staging web app: Settings -> API Tokens). Clipboard, nothing shown:
+wl-paste | tr -d '\n' | vault kv put secret/hermes-5/forkline-token token=-
+# two random signing secrets, `whsec_` + base64 of 32 bytes (Forkline -> receiver, receiver -> Hermes):
+printf 'whsec_%s' "$(openssl rand -base64 32)" | vault kv put secret/hermes-5/forkline-webhook secret=-
+printf 'whsec_%s' "$(openssl rand -base64 32)" | vault kv put secret/hermes-5/forkline-hermes-route secret=-
+# Telegram: a NEW bot from BotFather for this instance; user id(s) allowed to talk to it
+read -rs BOT; printf %s "$BOT" | vault kv put secret/hermes-5/telegram bot-token=- allowed-users="<id>[,<id>]" home-channel="<id>"; unset BOT
+```
+
+| Vault path | Key | Read by (Secret) |
+|---|---|---|
+| `/hermes-5/forkline-token` | `token` | agent (`hermes-5-hermes-env`), keeper |
+| `/hermes-5/forkline-webhook` | `secret` | receiver (`hermes-5-forkline-receiver`), keeper |
+| `/hermes-5/forkline-hermes-route` | `secret` | agent and receiver |
+| `/hermes-5/telegram` | `bot-token`, `allowed-users`, `home-channel` | agent (`TELEGRAM_*` env; Hermes reads them from the process environment, so nothing goes to `/opt/data/.env`) |
+
+Until all four exist the ExternalSecrets cannot sync, the Secrets are missing and the pod stays in
+`CreateContainerConfigError`; nothing is lost and it starts by itself once the entries exist. The
+Grafana credential needs no Vault entry: Kaniop creates `hermes-5-mcp-token` from the
+`KanidmServiceAccount`.
+
+### After the first sync (owner)
+
+1. Kanidm: members of `hermes-users` can open the dashboard (shared group, nothing new).
+2. Inference provider: Hermes needs credentials for its model. Copy **only** `auth.json` from an
+   existing instance as in "Copy Configuration from Existing Instance" above, and never `config.yaml`
+   (see the config-overwrite recovery doc); set the model in the dashboard.
+3. Send the bot one message from an allowed Telegram account.
+4. Reconcile run (events are at least once; this catches a lost delivery). Hermes cron jobs live
+   on the PVC, so this one is created by hand once:
+
+   ```bash
+   kubectl --context=grigri exec -n hermes-5 hermes-5-0 -c hermes-5 -- /opt/hermes/.venv/bin/hermes cron create \
+     "every 30m" "Scheduled reconcile run of your forkline-foreman skill: read list_events from the stored cursor and handle what was missed. Answer [SILENT] unless a human is needed." \
+     --skill forkline-foreman --deliver telegram --name forkline-reconcile
+   ```
+
+5. Checks: `kubectl --context=grigri get pod,externalsecret,httproute -n hermes-5`; routes `Accepted`;
+   `kubectl --context=grigri logs -n hermes-5 hermes-5-0 -c receiver`; Grafana MCP connected in the
+   agent log (`/reload-mcp` in Telegram after the first start if needed). The first Grafana call makes
+   Grafana create a Viewer user for the new service account (`auth.jwt` auto sign-up).
+
+### Creating the Forkline subscription
+
+Prerequisites: the Forkline staging worker may call `hermes-5.internal.grigri.cloud` (callback
+allowlist and egress, gitops #370) and the route answers. Check from the LAN:
+
+```bash
+curl -sk --resolve hermes-5.internal.grigri.cloud:443:192.168.193.13 -o /dev/null -w '%{http_code}\n' \
+  -X POST https://hermes-5.internal.grigri.cloud/hooks/forkline     # 401: reaches the receiver, unsigned
+```
+
+Then enable the keeper (`app-template.controllers.hermes-5.containers.forkline-keeper.enabled: true`,
+which also renders its ExternalSecret). It sends the subscribe request on start and renews it every
+few hours (a token subscription lives at most 7 days), no LLM involved. Equivalent one-off call, with
+the secrets read from Vault and never put on a command line:
+
+```bash
+export VAULT_ADDR=https://vault.internal.grigri.cloud
+FORKLINE_TOKEN=$(vault kv get -field=token secret/hermes-5/forkline-token) \
+WEBHOOK_SECRET=$(vault kv get -field=secret secret/hermes-5/forkline-webhook) python3 -I - <<'PY'
+import json, os, urllib.request
+types = ["task.completed", "task.failed", "task.cancelled", "task.suspended"]
+body = {"name": types[0], "arguments": {"types": types},
+        "delivery": {"url": "https://hermes-5.internal.grigri.cloud/hooks/forkline",
+                     "secret": os.environ["WEBHOOK_SECRET"]},
+        "ttl_ms": 604800000}
+req = urllib.request.Request("https://api.staging.forkline.dev/v1/event-subscriptions",
+    data=json.dumps(body).encode(), method="POST",
+    headers={"Authorization": "Bearer " + os.environ["FORKLINE_TOKEN"], "Content-Type": "application/json"})
+with urllib.request.urlopen(req, timeout=30) as r:
+    answer = json.load(r)
+print({k: answer.get(k) for k in ("id", "status", "expires_at", "refresh_before")})
+PY
+```
+
+`GET /v1/event-subscriptions` (same token) lists it. Rotating `forkline-webhook` needs a new
+subscribe with the new secret; rotating `forkline-hermes-route` only a pod restart (Reloader does it).
+
+### Design notes
+
+- **Why a receiver in front of Hermes.** Forkline signs with Standard Webhooks (`webhook-*` headers)
+  and verifies every new subscription with a challenge that must be echoed within 5 s. Hermes
+  validates the same HMAC scheme under the Svix names (`svix-*`) but cannot echo a challenge, and
+  its route filter reads `event_type`/`type` while Forkline bodies carry `name`. The receiver answers
+  Forkline 2xx only after Hermes accepted the event, so a Hermes restart makes Forkline retry (30 s,
+  2 min, 5 min, 10 min) instead of losing it.
+- **Event data is untrusted.** The route's toolset is the `forkline` MCP server and `memory` only, no
+  terminal, files or web, and the route prompt contains ids only (never `error_message`).
+- **Only `/hooks/forkline` is unauthenticated.** Everything else on the host stays behind Envoy OIDC.
+  No NetworkPolicy, like `hermes` to `hermes-4` (an LLM harness would normally get one, see
+  `docs/conventions/deploying-new-apps.md` 2.7, but ingress isolation is off cluster-wide and the
+  existing instances have none; revisit for all instances together).
+- **Forkline token in the dashboard.** `${FORKLINE_TOKEN}` is expanded in memory when the config is
+  loaded, so the dashboard's config view may show it to people who can log in (`hermes-users`).
 
 ## Common Pitfalls
 

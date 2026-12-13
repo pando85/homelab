@@ -1,0 +1,52 @@
+---
+# Hermes managed scope for this instance: mounted at /etc/hermes/config.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hermes-5-managed
+data:
+  config.yaml: |
+{{ .Files.Get "files/hermes-managed-config.yaml" | indent 4 }}
+---
+# The Forkline receiver, the subscription keeper and the Foreman skill.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hermes-5-forkline
+data:
+  receiver.py: |
+{{ .Files.Get "files/receiver.py" | indent 4 }}
+  keeper.py: |
+{{ .Files.Get "files/keeper.py" | indent 4 }}
+  SKILL.md: |
+{{ .Files.Get "files/skills/forkline-foreman/SKILL.md" | indent 4 }}
+---
+# Token exchange for the Grafana MCP gateway route: the same script and config shape as
+# apps/hermes (templates/configmap-mcp-gateway.yaml). No credential is stored here.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hermes-5-mcp-gateway
+data:
+  config.json: |
+    {{- $gw := .Values.mcpGateway }}
+    {{- $servers := dict }}
+    {{- range $name, $srv := $gw.servers }}
+    {{- $_ := set $servers $name (dict "auth" "oauth" "oauth" (dict "scope" $srv.scope)) }}
+    {{- end }}
+    {{- dict
+      "servers" $servers
+      "exchange" (dict
+        "url" $gw.exchange.url
+        "clientId" $gw.exchange.clientId
+        "audience" $gw.exchange.audience
+        "marginSeconds" (int $gw.exchange.marginSeconds)
+        "minIntervalSeconds" (int $gw.exchange.minIntervalSeconds)
+        "maxIntervalSeconds" (int $gw.exchange.maxIntervalSeconds)
+        "httpTimeoutSeconds" (int $gw.exchange.httpTimeoutSeconds)
+        "maxFailures" (int $gw.exchange.maxFailures)
+        "oauthClientId" $gw.oauthClientId
+      )
+      | toJson | nindent 4 }}
+  mcp_gateway_token.py: |
+{{ .Files.Get "files/mcp_gateway_token.py" | indent 4 }}

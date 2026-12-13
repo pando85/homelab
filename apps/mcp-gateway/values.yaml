@@ -670,10 +670,12 @@ kanidm:
     # `grafana-mcp` is the EXISTING KanidmServiceAccount owned by
     # apps/hermes/templates/kanidm-service-account.yaml; it is the workload that
     # exchanges its API token (secret `grafana-mcp-token`) for an MCP bearer.
-    # Deliberately NOT added here: this release creates no new service account,
-    # so nothing else is a member.
+    # `hermes-5-mcp` is the KanidmServiceAccount of apps/hermes-5 (Forkline external Foreman):
+    # same workload identity pattern, its own token Secret in namespace hermes-5.
+    # This release itself creates no service account.
     serviceMembers:
       - grafana-mcp
+      - hermes-5-mcp
   # Human-facing Kanidm groups rendered by templates/kanidm-group.yaml.
   # These groups have NO `members` field: person membership is managed
   # manually via `kanidm group add-members` and must never be encoded in

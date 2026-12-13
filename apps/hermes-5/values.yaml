@@ -1,0 +1,392 @@
+# Hermes Agent instance 5: external Foreman for Forkline STAGING.
+# Procedure and decisions: docs/deployment/hermes-agent.md ("Forkline external Foreman").
+#
+# Pod layout (all containers share the pod network, so Hermes' webhook port 8644 is bound to
+# 127.0.0.1 and never leaves the pod):
+#   hermes-5                       the agent (dashboard 9119 behind OIDC, Telegram, webhook route)
+#   receiver                       Forkline -> Hermes webhook receiver (files/receiver.py), :8080
+#   mcp-gateway-token-refresher    keeps the Grafana MCP gateway token fresh (as apps/hermes)
+#   forkline-keeper                renews the Forkline event subscription (disabled, see below)
+#
+# Configuration that is NOT on the PVC: /etc/hermes/config.yaml (Hermes managed scope) comes from
+# files/hermes-managed-config.yaml; secrets come from Vault through ExternalSecrets
+# (templates/external-secrets.yaml); the Foreman skill is installed from files/skills by an init
+# container on every start.
+
+# Values for templates/ (not for the subchart).
+mcpGateway:
+  # one Hermes mcp_servers entry per gateway route is written by files/hermes-managed-config.yaml;
+  # this block only tells the token containers which routes need a credential
+  servers:
+    homelab-grafana:
+      scope: mcp_grafana
+  exchange:
+    url: https://idm.grigri.cloud/oauth2/token
+    clientId: mcp-gateway
+    audience: mcp-gateway
+    marginSeconds: 300
+    minIntervalSeconds: 60
+    maxIntervalSeconds: 900
+    httpTimeoutSeconds: 15
+    maxFailures: 3
+  oauthClientId: mcp-gateway
+  serviceAccount:
+    # Kanidm service account of this instance (its API token is the workload identity)
+    name: hermes-5-mcp
+    displayname: Hermes 5 MCP gateway
+    tokenSecretName: hermes-5-mcp-token
+    tokenRotationDays: 90
+
+app-template:
+  controllers:
+    hermes-5:
+      labels:
+        backup/retain: quaterly
+      annotations:
+        # restart the pod when a Secret or ConfigMap it uses changes (rotated secret, new config)
+        reloader.stakater.com/auto: "true"
+      type: statefulset
+      pod:
+        enableServiceLinks: false
+        runtimeClassName: kata
+        automountServiceAccountToken: false
+      initContainers:
+        # root-owned PVC: create the token directory for the refresher (uid 10000), as apps/hermes
+        create-mcp-tokens-dir:
+          image:
+            repository: public.ecr.aws/docker/library/busybox
+            tag: "1.38"
+          command: [sh, -c]
+          args:
+            - mkdir -p /opt/data/mcp-tokens && chown 10000:10000 /opt/data/mcp-tokens && chmod 700 /opt/data/mcp-tokens
+          securityContext:
+            runAsUser: 0
+        # first exchange before Hermes starts, so the Grafana MCP has a credential at startup
+        mcp-gateway-token:
+          image:
+            # renovate: datasource=docker depName=nousresearch/hermes-agent
+            repository: nousresearch/hermes-agent
+            tag: v2026.8.16.2
+          command: [/opt/hermes/.venv/bin/python]
+          args: [/mcp-gateway/mcp_gateway_token.py]
+          env:
+            PYTHONPATH: /opt/hermes
+            PYTHONDONTWRITEBYTECODE: "1"
+            HERMES_HOME: /opt/data
+            MCP_GATEWAY_TOKEN_MODE: once
+            MCP_GATEWAY_CONFIG: /mcp-gateway/config.json
+            MCP_GATEWAY_SUBJECT_TOKEN:
+              valueFrom:
+                secretKeyRef:
+                  name: hermes-5-mcp-token
+                  key: token
+          securityContext: &helperSecurityContext
+            runAsUser: 10000
+            runAsGroup: 10000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources: &helperResources
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              cpu: 100m
+              memory: 256Mi
+        # the Foreman skill is read-only configuration: copied from the ConfigMap on every start
+        install-foreman-skill:
+          image:
+            repository: public.ecr.aws/docker/library/busybox
+            tag: "1.38"
+          command: [sh, -c]
+          args:
+            - >-
+              mkdir -p /opt/data/skills/forkline-foreman &&
+              cp /forkline/SKILL.md /opt/data/skills/forkline-foreman/SKILL.md &&
+              chmod 0644 /opt/data/skills/forkline-foreman/SKILL.md
+          securityContext:
+            runAsUser: 0
+      containers:
+        hermes-5:
+          image:
+            # renovate: datasource=docker depName=nousresearch/hermes-agent
+            repository: nousresearch/hermes-agent
+            tag: v2026.8.16.2
+          args: ["gateway", "run"]
+          securityContext:
+            runAsUser: 0
+          env:
+            TZ: Europe/Madrid
+            HERMES_DASHBOARD: "1"
+            HERMES_DASHBOARD_PUBLIC_URL: https://hermes-5.internal.grigri.cloud
+            HERMES_DASHBOARD_OIDC_ISSUER: https://idm.grigri.cloud/oauth2/openid/hermes-5
+            HERMES_DASHBOARD_OIDC_CLIENT_ID:
+              valueFrom:
+                secretKeyRef:
+                  name: hermes-5-kanidm-oauth2-credentials
+                  key: CLIENT_ID
+            HERMES_DASHBOARD_OIDC_CLIENT_SECRET:
+              valueFrom:
+                secretKeyRef:
+                  name: hermes-5-kanidm-oauth2-credentials
+                  key: CLIENT_SECRET
+          # FORKLINE_TOKEN, HERMES_FORKLINE_ROUTE_SECRET, TELEGRAM_BOT_TOKEN,
+          # TELEGRAM_ALLOWED_USERS, TELEGRAM_HOME_CHANNEL (ExternalSecret hermes-5-hermes-env)
+          envFrom:
+            - secretRef:
+                name: hermes-5-hermes-env
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "8"
+              memory: 4Gi
+        receiver:
+          image:
+            # renovate: datasource=docker depName=public.ecr.aws/docker/library/python
+            repository: public.ecr.aws/docker/library/python
+            tag: 3.14.11-alpine3.25
+          command: [python3, -I, /app/receiver.py]
+          env:
+            PYTHONDONTWRITEBYTECODE: "1"
+            PYTHONUNBUFFERED: "1"
+            LISTEN_PORT: "8080"
+            HERMES_ROUTE_URL: http://127.0.0.1:8644/webhooks/forkline
+            FORKLINE_WEBHOOK_SECRET:
+              valueFrom:
+                secretKeyRef:
+                  name: hermes-5-forkline-receiver
+                  key: FORKLINE_WEBHOOK_SECRET
+            HERMES_FORWARD_SECRET:
+              valueFrom:
+                secretKeyRef:
+                  name: hermes-5-forkline-receiver
+                  key: HERMES_FORWARD_SECRET
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          probes:
+            liveness:
+              enabled: true
+              custom: true
+              spec:
+                httpGet: {path: /healthz, port: 8080}
+                periodSeconds: 30
+                timeoutSeconds: 3
+            readiness:
+              enabled: true
+              custom: true
+              spec:
+                httpGet: {path: /healthz, port: 8080}
+                periodSeconds: 10
+                timeoutSeconds: 3
+            startup:
+              enabled: false
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+        mcp-gateway-token-refresher:
+          image:
+            # renovate: datasource=docker depName=nousresearch/hermes-agent
+            repository: nousresearch/hermes-agent
+            tag: v2026.8.16.2
+          command: [/opt/hermes/.venv/bin/python]
+          args: [/mcp-gateway/mcp_gateway_token.py]
+          env:
+            PYTHONPATH: /opt/hermes
+            PYTHONDONTWRITEBYTECODE: "1"
+            HERMES_HOME: /opt/data
+            MCP_GATEWAY_TOKEN_MODE: loop
+            MCP_GATEWAY_CONFIG: /mcp-gateway/config.json
+            MCP_GATEWAY_SUBJECT_TOKEN:
+              valueFrom:
+                secretKeyRef:
+                  name: hermes-5-mcp-token
+                  key: token
+          securityContext: *helperSecurityContext
+          resources: *helperResources
+          probes:
+            liveness: {enabled: false}
+            readiness: {enabled: false}
+            startup: {enabled: false}
+        # Renews the Forkline event subscription (files/keeper.py). OFF until the Forkline staging
+        # allowlist for hermes-5.internal.grigri.cloud has landed and the owner has created the
+        # secrets: set `enabled: true` in the follow-up commit that creates the subscription.
+        # It is the only container holding both the Forkline token and the signing secret.
+        forkline-keeper:
+          enabled: false
+          image:
+            # renovate: datasource=docker depName=public.ecr.aws/docker/library/python
+            repository: public.ecr.aws/docker/library/python
+            tag: 3.14.11-alpine3.25
+          command: [python3, -I, /app/keeper.py]
+          env:
+            PYTHONDONTWRITEBYTECODE: "1"
+            PYTHONUNBUFFERED: "1"
+            FORKLINE_API_URL: https://api.staging.forkline.dev
+            DELIVERY_URL: https://hermes-5.internal.grigri.cloud/hooks/forkline
+          envFrom:
+            - secretRef:
+                name: hermes-5-forkline-keeper
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          probes:
+            liveness: {enabled: false}
+            readiness: {enabled: false}
+            startup: {enabled: false}
+          resources:
+            requests:
+              cpu: 5m
+              memory: 24Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+  defaultPodOptions:
+    securityContext: {}
+    nodeSelector:
+      kubernetes.io/hostname: prusik
+  service:
+    dashboard:
+      controller: hermes-5
+      ports:
+        http:
+          port: 9119
+    receiver:
+      controller: hermes-5
+      ports:
+        http:
+          port: 8080
+  route:
+    # Dashboard: behind the OIDC SecurityPolicy (templates/security-policy.yaml); the dashboard keeps
+    # its own OIDC login on top.
+    dashboard:
+      kind: HTTPRoute
+      annotations:
+        # internal names are published in DNS by external-dns (the Gateway address); there is no
+        # wildcard record, and the Forkline delivery worker resolves this name
+        external-dns.kubernetes.io/enabled: "true"
+      # stable name: the SecurityPolicy targets it
+      forceRename: hermes-5-internal
+      hostnames:
+        - hermes-5.internal.grigri.cloud
+      parentRefs:
+        - name: internal
+          namespace: envoy-gateway
+          sectionName: https-internal-grigri-cloud
+      rules:
+        - backendRefs:
+            - identifier: dashboard
+              port: 9119
+    # Forkline webhook: the ONE unauthenticated path, no SecurityPolicy (docs/conventions/
+    # gateway-api-routes.md "Skip paths"). Exact path and method; the receiver authenticates every
+    # request with the Standard Webhooks signature.
+    forkline-hook:
+      kind: HTTPRoute
+      annotations:
+        external-dns.kubernetes.io/enabled: "true"
+      forceRename: hermes-5-forkline-hook
+      hostnames:
+        - hermes-5.internal.grigri.cloud
+      parentRefs:
+        - name: internal
+          namespace: envoy-gateway
+          sectionName: https-internal-grigri-cloud
+      rules:
+        - matches:
+            - path:
+                type: Exact
+                value: /hooks/forkline
+              method: POST
+          filters:
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                remove:
+                  - X-Auth-Request-User
+                  - X-Auth-Request-Email
+                  - X-Auth-Request-Preferred-Username
+                  - X-Auth-Request-Groups
+                  - X-Auth-Request-Access-Token
+          backendRefs:
+            - identifier: receiver
+              port: 8080
+
+  persistence:
+    # the PVC: the agent and the containers that write its token and skill files; the receiver and
+    # the keeper never see it
+    data:
+      enabled: true
+      existingClaim: hermes-5-data
+      advancedMounts:
+        hermes-5:
+          create-mcp-tokens-dir:
+            - path: /opt/data
+          install-foreman-skill:
+            - path: /opt/data
+          mcp-gateway-token:
+            - path: /opt/data
+          hermes-5:
+            - path: /opt/data
+          mcp-gateway-token-refresher:
+            - path: /opt/data
+    # Hermes managed scope (/etc/hermes/config.yaml)
+    managed-config:
+      type: configMap
+      name: hermes-5-managed
+      advancedMounts:
+        hermes-5:
+          hermes-5:
+            - path: /etc/hermes/config.yaml
+              subPath: config.yaml
+              readOnly: true
+    # receiver.py, keeper.py, SKILL.md
+    forkline-files:
+      type: configMap
+      name: hermes-5-forkline
+      advancedMounts:
+        hermes-5:
+          install-foreman-skill:
+            - path: /forkline
+              readOnly: true
+          receiver:
+            - path: /app
+              readOnly: true
+          forkline-keeper:
+            - path: /app
+              readOnly: true
+    # token script and its config
+    mcp-gateway:
+      type: configMap
+      name: hermes-5-mcp-gateway
+      advancedMounts:
+        hermes-5:
+          mcp-gateway-token:
+            - path: /mcp-gateway
+              readOnly: true
+          mcp-gateway-token-refresher:
+            - path: /mcp-gateway
+              readOnly: true
+    tmp:
+      type: emptyDir
+      advancedMounts:
+        hermes-5:
+          mcp-gateway-token:
+            - path: /tmp
+          mcp-gateway-token-refresher:
+            - path: /tmp
