@@ -248,10 +248,13 @@ the credential when a model call is made, so a fresh instance needs no restart; 
 state was cached (an earlier 401), delete the pod (`kubectl --context=grigri delete pod hermes-N-0 -n
 hermes-N`), since a gateway restart does not clear it.
 
-**Verify** inference works (a one-shot prompt through the configured provider and model):
+**Verify** inference works (a one-shot prompt through the configured provider and model). Use
+`/opt/hermes/bin/hermes`, the shim that drops root to the `hermes` user: the venv binary
+(`/opt/hermes/.venv/bin/hermes`) run through `kubectl exec` as root writes root-owned files into
+`/opt/data` that the gateway cannot read:
 
 ```bash
-kubectl --context=grigri exec -n hermes-N hermes-N-0 -c hermes-N -- /opt/hermes/.venv/bin/hermes -z "Reply with the single word ok"
+kubectl --context=grigri exec -n hermes-N hermes-N-0 -c hermes-N -- /opt/hermes/bin/hermes -z "Reply with the single word ok"
 ```
 
 **What a missing or wrong key looks like.** The pod starts and stays healthy either way (the
@@ -527,17 +530,25 @@ What stays exposed:
 
 ### To verify on the first live delivery
 
-Not yet exercised end to end: confirm each, then delete this list.
+Checked on 2026-12-13 by the subscription's verification round-trip (Forkline control plane log:
+`answered an event subscription verification request ... result="ok"`; receiver log: `answered
+subscription verification`), which is a real delivery from the Forkline worker to the receiver:
 
-- [ ] The Forkline worker reaches the receiver: port 443 (and 10443) admitted by the egress policy, the
-      carve-out effective (a delivery log shows 200, not a denied-range error).
-- [ ] DNS for `hermes-5.internal.grigri.cloud` resolves from the Forkline namespace (`calypso`).
-- [ ] TLS: the internal gateway's certificate is accepted by the delivery worker.
-- [ ] Kata: the receiver's httpGet probes pass under the Kata runtime (pod stays Ready).
+- [x] The Forkline worker reaches the receiver: port 443 admitted by the egress policy, the denied-range
+      carve-out effective.
+- [x] DNS for `hermes-5.internal.grigri.cloud` resolves from the Forkline namespace (`calypso`).
+- [x] TLS: the internal gateway's certificate is accepted by the delivery worker.
+- [x] Kata: the receiver's httpGet probes pass under the Kata runtime (pod stays Ready, 4 containers).
+
+Still open until the first real task event:
+
 - [ ] The `subPath` mount of `/etc/hermes/config.yaml` is the managed file Hermes reads (agent log shows the
       `forkline` route and both MCP servers).
-- [ ] The init containers' file ownership on the volume lets the agent read the skill and tokens.
 - [ ] One real event produces exactly one run, and a replayed delivery answers `duplicate`.
+- [ ] Port 10443 (the second port the egress policy admits) is exercised: nothing used it yet.
+
+Also seen at the first start (harmless so far): the agent container logs `config predates version 12 ...
+can no longer be auto-migrated` for the volume's seeded `config.yaml`; the managed config is unaffected.
 
 ### Design notes
 
