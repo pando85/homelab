@@ -76,13 +76,21 @@ class RenderTest(unittest.TestCase):
         self.assertNotIn("/hermes-5/forkline-token", receiver.values())
         # the Hermes-side route secret is the same Vault entry for the receiver and the agent
         self.assertEqual(agent["HERMES_FORKLINE_ROUTE_SECRET"], receiver["HERMES_FORWARD_SECRET"])
-        self.assertNotIn(("ExternalSecret", "hermes-5-forkline-keeper"), self.docs)  # keeper off
 
     def test_keeper_renders_only_when_enabled(self):
-        docs = render("--set", "app-template.controllers.hermes-5.containers.forkline-keeper.enabled=true")
-        keeper = {c["name"]: c for c in docs[("StatefulSet", "hermes-5")]["spec"]["template"]["spec"]["containers"]}
-        self.assertIn("forkline-keeper", keeper)
-        self.assertIn(("ExternalSecret", "hermes-5-forkline-keeper"), docs)
+        containers = {c["name"]: c for c in self.pod["containers"]}
+        self.assertIn("forkline-keeper", containers)  # enabled in values.yaml
+        self.assertIn(("ExternalSecret", "hermes-5-forkline-keeper"), self.docs)
+        docs = render("--set", "app-template.controllers.hermes-5.containers.forkline-keeper.enabled=false")
+        off = {c["name"] for c in docs[("StatefulSet", "hermes-5")]["spec"]["template"]["spec"]["containers"]}
+        self.assertNotIn("forkline-keeper", off)
+        self.assertNotIn(("ExternalSecret", "hermes-5-forkline-keeper"), docs)
+
+    def test_keeper_has_the_forkline_token_and_the_signing_secret_but_not_the_telegram_bot(self):
+        secrets = {k[1]: d for k, d in self.docs.items() if k[0] == "ExternalSecret"}
+        keys = {d["secretKey"]: d["remoteRef"]["key"] for d in secrets["hermes-5-forkline-keeper"]["spec"]["data"]}
+        self.assertEqual(keys, {"FORKLINE_TOKEN": "/hermes-5/forkline-token",
+                                "FORKLINE_WEBHOOK_SECRET": "/hermes-5/forkline-webhook"})
 
     def test_agent_container_matches_the_other_instances(self):
         agent = self.containers["hermes-5"]
