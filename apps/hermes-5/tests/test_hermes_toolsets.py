@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -81,6 +82,23 @@ out["tui"] = {"toolsets": None if tui_enabled is None else sorted(tui_enabled),
               "catalog": None if tui_enabled is None else sorted(t["function"]["name"] for t in get_tool_definitions(
                   enabled_toolsets=sorted(tui_enabled), quiet_mode=True, skip_tool_search_assembly=True))}
 
+# output preferences and the switches that stop anything persisting worker text
+from gateway.display_config import resolve_display_setting
+from agent.background_review import load_background_review_settings
+from agent import curator
+review_enabled, _ = load_background_review_settings()
+out["prefs"] = {
+    "tool_progress": {p: resolve_display_setting(cfg, p, "tool_progress") for p in ("telegram", "webhook", "cli")},
+    "show_reasoning": resolve_display_setting(cfg, "telegram", "show_reasoning"),
+    "streaming": (cfg.get("streaming") or {}).get("enabled"),
+    "background_review": review_enabled,
+    "curator": curator.is_enabled(),
+    "memory": {k: (cfg.get("memory") or {}).get(k) for k in ("memory_enabled", "user_profile_enabled", "nudge_interval")},
+    "skill_nudge": (cfg.get("skills") or {}).get("creation_nudge_interval"),
+    "max_turns": (cfg.get("agent") or {}).get("max_turns"),
+    "session_reset": (cfg.get("session_reset") or {}).get("mode"),
+}
+
 from hermes_cli.runtime_provider import resolve_runtime_provider
 try:
     runtime = resolve_runtime_provider(requested=None)
@@ -95,8 +113,8 @@ print("RESULT " + json.dumps(out))
 def probe(managed: bool, auth: dict | None = None) -> dict:
     src, python = hermes_source.locate()
     with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as managed_dir:
-        with open(os.path.join(home, "config.yaml"), "w") as fh:  # the PVC config Hermes creates
-            fh.write("{}\n")
+        # the volume's config.yaml as a fresh instance has it: the image seeds it from its example file
+        shutil.copy(os.path.join(src, "cli-config.yaml.example"), os.path.join(home, "config.yaml"))
         if auth is not None:
             with open(os.path.join(home, "auth.json"), "w") as fh:
                 json.dump(auth, fh)
@@ -147,6 +165,24 @@ class ToolsetTest(unittest.TestCase):
         # sit behind the tool_search bridge, which can reach nothing else
         self.assertEqual(tui["catalog"], ["project_create", "project_list", "project_switch"])
         self.assertLessEqual(set(tui["tools"]), {"tool_search", "tool_describe", "tool_call"})
+
+    def test_output_preferences_are_the_owners_not_the_defaults(self):
+        prefs, control = self.managed["prefs"], self.control["prefs"]
+        self.assertEqual(prefs["tool_progress"], {"telegram": "off", "webhook": "off", "cli": "off"})
+        self.assertFalse(prefs["show_reasoning"])
+        self.assertTrue(prefs["streaming"])
+        self.assertEqual((prefs["max_turns"], prefs["session_reset"]), (200, "idle"))
+        # the control (seeded defaults) is what made hermes-5 verbose
+        self.assertNotEqual(control["tool_progress"]["telegram"], "off")
+
+    def test_nothing_persists_what_workers_say(self):
+        prefs = self.managed["prefs"]
+        self.assertFalse(prefs["background_review"], "automatic background review must be off")
+        self.assertFalse(prefs["curator"])
+        self.assertEqual(prefs["memory"], {"memory_enabled": False, "user_profile_enabled": False, "nudge_interval": 0})
+        self.assertEqual(prefs["skill_nudge"], 0)
+        control = self.control["prefs"]
+        self.assertTrue(control["background_review"])  # the default the pins replace
 
     def test_the_route_override_is_what_the_adapter_returns(self):
         self.assertEqual(self.managed["route"]["override"], ["forkline"])
