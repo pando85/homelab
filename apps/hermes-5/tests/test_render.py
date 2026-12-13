@@ -68,6 +68,15 @@ class RenderTest(unittest.TestCase):
             for item in secret["spec"]["data"]:
                 self.assertNotIn("isidoro", item["remoteRef"]["key"])
 
+    def test_telegram_settings_come_from_the_new_bot_token_and_the_shared_user_id(self):
+        secrets = {k[1]: d for k, d in self.docs.items() if k[0] == "ExternalSecret"}
+        agent = {d["secretKey"]: (d["remoteRef"]["key"], d["remoteRef"]["property"])
+                 for d in secrets["hermes-5-hermes-env"]["spec"]["data"]}
+        self.assertEqual(agent["TELEGRAM_BOT_TOKEN"], ("/hermes-5/telegram", "bot-token"))
+        # the owner's user id is one entry shared with the original instance
+        self.assertEqual(agent["TELEGRAM_ALLOWED_USERS"], ("/hermes/telegram", "user_id"))
+        self.assertEqual(agent["TELEGRAM_HOME_CHANNEL"], ("/hermes/telegram", "user_id"))
+
     def test_agent_never_sees_the_forkline_signing_secret(self):
         secrets = {k[1]: d for k, d in self.docs.items() if k[0] == "ExternalSecret"}
         agent = {d["secretKey"]: d["remoteRef"]["key"] for d in secrets["hermes-5-hermes-env"]["spec"]["data"]}

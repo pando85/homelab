@@ -363,21 +363,23 @@ entry is written by an agent and no secret is ever put on a command line or in G
 | `secret/hermes-5/forkline-token` | `token` | a Forkline staging personal access token with the scopes listed in Forkline's Hermes guide, expiry at most 90 days (staging web app: Settings -> API Tokens; the CLI v0.86.0 cannot grant the events scope, use the web UI) | agent (`hermes-5-hermes-env`), keeper |
 | `secret/hermes-5/forkline-webhook` | `secret` | `whsec_` + base64 of 32 random bytes (Forkline -> receiver) | receiver (`hermes-5-forkline-receiver`), keeper |
 | `secret/hermes-5/forkline-hermes-route` | `secret` | `whsec_` + base64 of 32 random bytes (receiver -> Hermes) | agent and receiver |
-| `secret/hermes-5/telegram` | `bot-token`, `allowed-users`, `home-channel` | the new bot's token; comma-separated user id(s) allowed to talk to it; the chat id for answers | agent (`TELEGRAM_*` env; Hermes reads them from the process environment, nothing goes to `/opt/data/.env`) |
+| `secret/hermes-5/telegram` | `bot-token` | the new bot's token (one bot per instance) | agent (`TELEGRAM_BOT_TOKEN`) |
+| `secret/hermes/telegram` (the original instance's entry, already there) | `user_id` | your numeric Telegram user id, shared by all instances: it is both the allowed user and the home channel (in a private chat the chat id equals the user id) | agent (`TELEGRAM_ALLOWED_USERS`, `TELEGRAM_HOME_CHANNEL`) | agent (`TELEGRAM_*` env; Hermes reads them from the process environment, nothing goes to `/opt/data/.env`) |
 
 ```bash
 export VAULT_ADDR=https://vault.internal.grigri.cloud
 wl-paste | tr -d '\n' | vault kv put secret/hermes-5/forkline-token token=-          # clipboard, nothing shown
 printf 'whsec_%s' "$(openssl rand -base64 32)" | vault kv put secret/hermes-5/forkline-webhook secret=-
 printf 'whsec_%s' "$(openssl rand -base64 32)" | vault kv put secret/hermes-5/forkline-hermes-route secret=-
-read -rs BOT; printf %s "$BOT" | vault kv put secret/hermes-5/telegram bot-token=- allowed-users="<id>[,<id>]" home-channel="<id>"; unset BOT
+read -rs BOT; printf %s "$BOT" | vault kv put secret/hermes-5/telegram bot-token=-; unset BOT
 ```
 
 **2. Telegram bot.** Create a NEW bot with @BotFather for this instance (one bot per instance: two
-gateways polling one bot fight over updates). Put its token in the entry above. To get your user id,
-send the bot one message and read `https://api.telegram.org/bot<TOKEN>/getUpdates` (see "Getting
-Telegram User IDs" above, without leaving the token in shell history). After the first start send the
-bot one message from an allowed account: Hermes answers only allowed users.
+gateways polling one bot fight over updates). Put its token in the entry above. Your user id is not
+stored per instance: all instances read it from `user_id` in the original instance's entry
+(`secret/hermes/telegram`). If that entry does not exist yet, create it, getting the id as in
+"Getting Telegram User IDs" above (without leaving a token in shell history). After the first start
+send the bot one message from the allowed account: Hermes answers only allowed users.
 
 **3. Forkline side (operator, once per receiver address).** When the receiver is on a private address
 (here `hermes-5.internal.grigri.cloud`, resolving to the internal gateway `192.168.193.13`), Forkline
