@@ -1,5 +1,5 @@
--- Source: https://raw.githubusercontent.com/firecrawl/firecrawl/v2.11.900/apps/nuq-postgres/nuq.sql
--- Git ref: v2.11.900
+-- Source: https://raw.githubusercontent.com/firecrawl/firecrawl/v2.11.948/apps/nuq-postgres/nuq.sql
+-- Git ref: v2.11.948
 -- Adapted: for idempotent re-runs via init container
 -- Changes: removed ALTER SYSTEM statements (set via Zalando CR instead),
 --          removed SELECT pg_reload_conf(), kept pg_cron jobs (pg_cron available),
@@ -120,9 +120,83 @@ SELECT cron.schedule('nuq_reindex_queue_scrape_group_failed_listing',   '40 10 *
 SELECT cron.schedule('nuq_maintenance_watchdog', '* * * * *', $$
   SELECT pg_cancel_backend(pid)
   FROM pg_stat_activity
-  WHERE backend_type = 'client backend'
-    AND query ILIKE 'REINDEX INDEX CONCURRENTLY nuq.%'
-    AND now() - query_start > interval '18 minutes';
+  WHERE pid <> pg_backend_pid()
+    AND state <> 'idle'
+    AND (backend_type = 'client backend' OR backend_type LIKE 'pg_cron%')
+    AND (
+      (
+        query ILIKE 'REINDEX INDEX CONCURRENTLY nuq.%'
+        AND now() - query_start > interval '18 minutes'
+      )
+      OR (
+        query ILIKE 'DROP INDEX CONCURRENTLY IF EXISTS nuq.%'
+        AND now() - query_start > interval '5 minutes'
+      )
+    );
+$$);
+
+SELECT cron.schedule('nuq_cleanup_invalid_indexes', '*/2 * * * *', $$
+  DO $cleanup$
+  DECLARE
+    v_idx record;
+    v_drop_cmd text;
+  BEGIN
+    IF EXISTS (
+      SELECT 1
+      FROM pg_stat_activity
+      WHERE pid <> pg_backend_pid()
+        AND state <> 'idle'
+        AND query ILIKE 'DROP INDEX CONCURRENTLY %nuq.%'
+    ) THEN
+      RETURN;
+    END IF;
+
+    IF EXISTS (
+      SELECT 1
+      FROM pg_stat_activity
+      WHERE pid <> pg_backend_pid()
+        AND state <> 'idle'
+        AND query ~* '^[[:space:]]*REINDEX[[:space:]]+.*("?nuq"?([.]|[[:space:]]*;?[[:space:]]*$))'
+    ) OR EXISTS (
+      SELECT 1
+      FROM pg_stat_progress_create_index p
+      JOIN pg_class tbl ON tbl.oid = p.relid
+      JOIN pg_namespace ns ON ns.oid = tbl.relnamespace
+      WHERE ns.nspname = 'nuq'
+    ) THEN
+      IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'nuq_drop_invalid_index_worker') THEN
+        PERFORM cron.unschedule('nuq_drop_invalid_index_worker');
+      END IF;
+      RETURN;
+    END IF;
+
+    SELECT n.nspname, c.relname
+    INTO v_idx
+    FROM pg_index i
+    JOIN pg_class c ON c.oid = i.indexrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'nuq'
+      AND NOT i.indisvalid
+      AND c.relname ~ '_cc(new|old)[0-9]*$'
+    ORDER BY i.indisready DESC, pg_relation_size(i.indexrelid) DESC, c.oid ASC
+    LIMIT 1;
+
+    IF FOUND THEN
+      v_drop_cmd := format('DROP INDEX CONCURRENTLY IF EXISTS %I.%I;', v_idx.nspname, v_idx.relname);
+      IF NOT EXISTS (
+        SELECT 1 FROM cron.job
+        WHERE jobname = 'nuq_drop_invalid_index_worker'
+          AND command = v_drop_cmd
+      ) THEN
+        PERFORM cron.schedule('nuq_drop_invalid_index_worker', '1-11/2,21-31/2,41-51/2 * * * *', v_drop_cmd);
+      END IF;
+    ELSE
+      IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'nuq_drop_invalid_index_worker') THEN
+        PERFORM cron.unschedule('nuq_drop_invalid_index_worker');
+      END IF;
+    END IF;
+  END
+  $cleanup$;
 $$);
 
 CREATE TABLE IF NOT EXISTS nuq.queue_crawl_finished (
