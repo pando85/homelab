@@ -32,17 +32,17 @@
       number.venus_backup_offgrid_threshold (it must stay above the servers' load, 500 W); see
       docs/troubleshooting/home-assistant-omnibattery.md.
 - alert: BatteryOptimizerImportOverCap
-  # The hard rule: measured import above import_cap_w + import_guard_margin_w (4700 W) while
-  # charging. The actuator has already switched charge off; the meter trips at 5 kW.
-  expr: battery_optimizer_actuator_guard_reason{reason="import_over_cap"} == 1
+  # Alert on measured import above the 5 kW contract, independently of the 4700 W charge cutoff.
+  expr: |
+    (battery_optimizer_actuator_observed_grid_power_watts > 5000)
+    and (battery_optimizer_actuator_observed_battery_power_watts > 0)
   labels:
     severity: critical
   annotations:
-    summary: battery-optimizer cut charging on grid import above the cap
+    summary: grid import exceeded 5000 W while the battery was charging
     description: |
-      Grid import exceeded the 4700 W guard while the battery was charging (the meter trips at 5 kW).
-      Charge was switched off and charge intents are refused for import_trip_hold_s. Check
-      battery_optimizer_actuator_observed_grid_power_watts and house load.
+      Prometheus observed {{ $value | printf "%.0f" }} W of grid import while the battery was charging.
+      Check grid and battery power on the Battery dashboard and review house load.
 - alert: BatteryOptimizerHeartbeatFailures
   expr: increase(battery_optimizer_actuator_heartbeats_total{result="failed"}[10m]) > 0
   labels:

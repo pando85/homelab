@@ -576,12 +576,14 @@ failsafe is the layer that does not depend on HA.
 
 `rules-service/actuator.yaml`, long-term Prometheus. The `actuator_*` series exist only in `dry_run`
 and `live`; the HA-side rules read `hass_*` and only fire while the kill switch is on.
+The 5000 W import alert is separate from the actuator's 4700 W protective cutoff. It requires a
+scrape showing both high import and charging, so brief spikes or a cutoff between scrapes may not alert.
 
 | Alert | Fires when |
 |---|---|
 | `BatteryOptimizerActuatorAlert` (critical) | `actuator_alert == 1` for 2 m: a write was not confirmed after its retries |
 | `BatteryOptimizerActuatorSafeIdle` | in control and the guard has held safe idle for 30 m (`actuator_guard_reason` says why) |
-| `BatteryOptimizerImportOverCap` (critical) | guard reason `import_over_cap`: import above 4700 W while charging |
+| `BatteryOptimizerImportOverCap` (critical) | Measured grid import above 5000 W while measured battery power is positive (charging) |
 | `BatteryOptimizerHeartbeatFailures` | a heartbeat write failed in the last 10 m |
 | `BatteryOptimizerHeartbeatStale` (critical) | the heartbeat entity is older than 5 m while the kill switch is on (not in `dry_run`); fires with the service down |
 | `BatteryOptimizerKillSwitchOnNotLive` | the kill switch has been on for 15 m while the service is not `live` or `dry_run` (or is down) |
