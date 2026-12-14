@@ -147,7 +147,7 @@ app-template:
           image:
             # renovate: datasource=docker depName=public.ecr.aws/docker/library/python
             repository: public.ecr.aws/docker/library/python
-            tag: 3.14.11-alpine3.25
+            tag: 3.15.3-alpine3.25
           command: [python3, -I, /app/receiver.py]
           env:
             PYTHONDONTWRITEBYTECODE: "1"
@@ -229,7 +229,7 @@ app-template:
           image:
             # renovate: datasource=docker depName=public.ecr.aws/docker/library/python
             repository: public.ecr.aws/docker/library/python
-            tag: 3.14.11-alpine3.25
+            tag: 3.15.3-alpine3.25
           command: [python3, -I, /app/keeper.py]
           env:
             PYTHONDONTWRITEBYTECODE: "1"
