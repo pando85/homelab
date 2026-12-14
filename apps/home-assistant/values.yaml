@@ -195,7 +195,7 @@ app-template:
         piper:
           image:
             repository: rhasspy/wyoming-piper
-            tag: 2.5.5
+            tag: 2.5.6
           args:
             - --voice
             #- en_US-amy-medium
