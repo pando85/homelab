@@ -76,7 +76,7 @@ app-template:
           image: &image
             # renovate: datasource=docker depName=ghcr.io/pando85/battery-optimizer
             repository: ghcr.io/pando85/battery-optimizer
-            tag: 0.24.1@sha256:938f090a79e4cfee73e6bdd7448221641c4da18b5d61ddfb7fc67a2109f86762
+            tag: 0.25.0@sha256:fed1977eff9ed2781af55004d473ee4fb6991676979eafdc87c5d1b02a9bb73d
           env:
             TZ: UTC
             BATTERY_OPTIMIZER_DATA_DIR: /data
