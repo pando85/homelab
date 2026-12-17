@@ -126,7 +126,9 @@ parallelism inside a job, not job concurrency, and the calypso Validation job al
 Mitigation, **k8s-amd64-1 only:** kubelet `LimitedSwap` plus a runner request of 8Gi and limit of 12Gi
 (~4.4Gi swap, ~16.4Gi in total). Check it with `memory.swap.max` / `memory.swap.peak` in the runner's
 cgroup. prusik stays without pod swap: its swapfile shares the disk with etcd
-(`prusik-etcd-swap-thrash.md`), so heavy jobs can still be OOM-killed there.
+(`prusik-etcd-swap-thrash.md`), so heavy jobs can still be OOM-killed there. Its
+runner limit went from 12Gi to 13Gi as an owner-accepted risk; revert it if the prusik memory alerts
+fire during builds.
 
 Still open: pin Validation to the amd64 runner with its own label (deferred), and split
 `calypso_control_plane`, the durable fix.
