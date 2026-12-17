@@ -113,6 +113,24 @@ durable record).
 - After infrastructure failures, re-run the jobs; identical-timestamp failures are safe to retry
   once the runner is healthy (idle cgroup, no pressure).
 
+## Update 2026-12-17: one job alone outgrows 12Gi
+
+All three runners are at capacity 1 and the kills continued. `CARGO_BUILD_JOBS=4` is compiler
+parallelism inside a job, not job concurrency, and the calypso Validation job already lowers it to 1.
+
+- **prusik:** 8 OOM kills in a week, each a single `rustc` at 11.1-11.4GiB. The calypso memory sampler
+  (`/cache/ci-mem/*.jsonl` in the runner) shows `calypso_control_plane` reaching 11.29GiB.
+- **k8s-amd64-1:** 4 kubelet evictions and 2 OOM restarts. `journalctl -u k3s | grep eviction_manager`
+  on the node tells them apart.
+
+Mitigation, **k8s-amd64-1 only:** kubelet `LimitedSwap` plus a runner request of 8Gi and limit of 11Gi
+(~4.4Gi swap, ~15.4Gi in total). Check it with `memory.swap.max` / `memory.swap.peak` in the runner's
+cgroup. prusik stays without pod swap: its swapfile shares the disk with etcd
+(`prusik-etcd-swap-thrash.md`), so heavy jobs can still be OOM-killed there.
+
+Still open: pin Validation to the amd64 runner with its own label (deferred), and split
+`calypso_control_plane`, the durable fix.
+
 ## Related
 
 - `docs/troubleshooting/ci-runner-amd64-disk-full.md` — the other k8s-amd64-1 resource squeeze
