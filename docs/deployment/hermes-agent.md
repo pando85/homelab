@@ -388,7 +388,7 @@ What is where:
 | Piece | Source |
 |---|---|
 | `/etc/hermes/config.yaml` (model, tool surface, MCP servers, webhook route) | `apps/hermes-5/files/hermes-managed-config.yaml`, Hermes managed scope: wins over the volume's `config.yaml` leaf by leaf, the agent cannot change it |
-| Foreman skill | `apps/hermes-5/files/skills/forkline-foreman/SKILL.md`, copied to `/opt/data/skills/` by an init container on every start |
+| Skills (forkline-foreman, forkline-blog) | `/opt/data/skills/<name>/SKILL.md` on the PVC; not in git (see "Pod-resident skills" below) |
 | Receiver | `apps/hermes-5/files/receiver.py` (stdlib Python, sidecar), tests `apps/hermes-5/tests/test_receiver.py` |
 | Subscription keeper | `apps/hermes-5/files/keeper.py`, enabled in `values.yaml` since the second PR (step 9) |
 | Grafana MCP | same pattern as `apps/hermes`: Kanidm service account `hermes-5-mcp` (token Secret `hermes-5-mcp-token`), `files/mcp_gateway_token.py` (byte-identical copy, guarded by `tests/test_render.py`) as init container + refresher sidecar, member of `mcp-gateway-agents` in `apps/mcp-gateway/values.yaml` |
@@ -515,6 +515,45 @@ PY
 
 `GET /v1/event-subscriptions` (same token) lists it. Rotating `forkline-webhook` needs a new subscribe
 with the new secret; rotating `forkline-hermes-route` only a pod restart (Reloader does it).
+
+### Pod-resident skills
+
+Skills live at `/opt/data/skills/<name>/SKILL.md` on the PVC, not in this public repository. The
+init container that used to copy them from a ConfigMap has been removed. Canonical copies are kept
+pod-side; the repository holds no skill files.
+
+Current skills on hermes-5:
+
+| Skill | PVC path | Purpose |
+|---|---|---|
+| `forkline-foreman` | `/opt/data/skills/forkline-foreman/SKILL.md` | Coordinate Forkline staging workers |
+| `forkline-blog` | `/opt/data/skills/forkline-blog/SKILL.md` | Blog post drafting workflow |
+
+**Update workflow.** Copy the new skill into the pod and restart the gateway so Hermes reloads it:
+
+```bash
+# Create the skill directory if it does not exist yet
+kubectl --context=grigri exec -n hermes-5 hermes-5-0 -c hermes-5 -- \
+  mkdir -p /opt/data/skills/<name>
+
+# Copy the skill file into the hermes-5 container
+kubectl --context=grigri cp /path/to/SKILL.md hermes-5/hermes-5-0:/opt/data/skills/<name>/SKILL.md \
+  -c hermes-5
+
+# Restart the gateway (s6-overlay auto-restarts it)
+kubectl --context=grigri exec -n hermes-5 hermes-5-0 -- pkill -f "hermes gateway"
+```
+
+**Caveat.** Skills live on the PVC (`/opt/data/skills/`). If the PVC is recreated from scratch,
+skills are lost and must be re-copied. Daily ZFS snapshots of the PVC exist, so restoring from a
+recent snapshot preserves them.
+
+### BLOG topic via env expansion
+
+The managed config declares `telegram.extra.dm_topics` with `chat_id: ${TELEGRAM_HOME_CHANNEL}`. The
+value flows Vault `secret/hermes/telegram` → ExternalSecret `hermes-5-hermes-env` → `envFrom` →
+runtime expansion by the Hermes config loader. No PVC or dashboard state; the chat id never appears
+in git. To change the topic list, edit `files/hermes-managed-config.yaml` and commit.
 
 ### Tool surface and what the dashboard shows
 

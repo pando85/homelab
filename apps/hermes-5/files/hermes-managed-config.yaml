@@ -15,6 +15,9 @@ model:
 custom_providers:
   - name: isidoro
     base_url: https://isidoro.grigri.cloud/v1
+    models:
+      advanced:
+        supports_vision: true
 
 # Output and behaviour preferences: the owner's standard, identical on hermes, hermes-2, hermes-3 and
 # hermes-4 (their volume configs agree on every key below), kept here so a new instance does not start
@@ -44,6 +47,11 @@ compression:
 telegram:
   reactions: false
   require_mention: true           # in groups only; a private chat always answers
+  extra:
+    dm_topics:
+      - chat_id: ${TELEGRAM_HOME_CHANNEL}  # expands from ExternalSecret env at runtime; never appears in git
+        topics:
+          - name: BLOG
 
 # Nothing persists what untrusted worker text says. The toolsets below already remove the memory and
 # skill tools; Hermes' automatic background review and the skill curator are separate forks with a

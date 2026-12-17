@@ -10,8 +10,8 @@
 #
 # Configuration that is NOT on the PVC: /etc/hermes/config.yaml (Hermes managed scope) comes from
 # files/hermes-managed-config.yaml; secrets come from Vault through ExternalSecrets
-# (templates/external-secrets.yaml); the Foreman skill is installed from files/skills by an init
-# container on every start.
+# (templates/external-secrets.yaml). Skills live on the PVC only (see
+# docs/deployment/hermes-agent.md "Pod-resident skills").
 
 # Values for templates/ (not for the subchart).
 mcpGateway:
@@ -94,19 +94,6 @@ app-template:
             limits:
               cpu: 100m
               memory: 256Mi
-        # the Foreman skill is read-only configuration: copied from the ConfigMap on every start
-        install-foreman-skill:
-          image:
-            repository: public.ecr.aws/docker/library/busybox
-            tag: "1.38"
-          command: [sh, -c]
-          args:
-            - >-
-              mkdir -p /opt/data/skills/forkline-foreman &&
-              cp /forkline/SKILL.md /opt/data/skills/forkline-foreman/SKILL.md &&
-              chmod 0644 /opt/data/skills/forkline-foreman/SKILL.md
-          securityContext:
-            runAsUser: 0
       containers:
         hermes-5:
           image:
@@ -328,7 +315,7 @@ app-template:
               port: 8080
 
   persistence:
-    # the PVC: the agent and the containers that write its token and skill files; the receiver and
+    # the PVC: the agent and the containers that write its token files; the receiver and
     # the keeper never see it
     data:
       enabled: true
@@ -336,8 +323,6 @@ app-template:
       advancedMounts:
         hermes-5:
           create-mcp-tokens-dir:
-            - path: /opt/data
-          install-foreman-skill:
             - path: /opt/data
           mcp-gateway-token:
             - path: /opt/data
@@ -355,15 +340,12 @@ app-template:
             - path: /etc/hermes/config.yaml
               subPath: config.yaml
               readOnly: true
-    # receiver.py, keeper.py, SKILL.md
+    # receiver.py, keeper.py
     forkline-files:
       type: configMap
       name: hermes-5-forkline
       advancedMounts:
         hermes-5:
-          install-foreman-skill:
-            - path: /forkline
-              readOnly: true
           receiver:
             - path: /app
               readOnly: true

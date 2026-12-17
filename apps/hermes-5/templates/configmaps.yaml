@@ -8,7 +8,7 @@ data:
   config.yaml: |
 {{ .Files.Get "files/hermes-managed-config.yaml" | indent 4 }}
 ---
-# The Forkline receiver, the subscription keeper and the Foreman skill.
+# The Forkline receiver and the subscription keeper.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -18,8 +18,6 @@ data:
 {{ .Files.Get "files/receiver.py" | indent 4 }}
   keeper.py: |
 {{ .Files.Get "files/keeper.py" | indent 4 }}
-  SKILL.md: |
-{{ .Files.Get "files/skills/forkline-foreman/SKILL.md" | indent 4 }}
 ---
 # Token exchange for the Grafana MCP gateway route: the same script and config shape as
 # apps/hermes (templates/configmap-mcp-gateway.yaml). No credential is stored here.
