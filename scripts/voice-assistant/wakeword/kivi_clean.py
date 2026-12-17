@@ -78,6 +78,7 @@ FEW = 60                     # at most this many owner items (6 minutes): tier P
 #                              items of P3 (owner decision 2026-11-12)
 SO = ("emb_s_melrow.onnx", "src/openWakeWord/openwakeword/resources/models/embedding_model.onnx")
 MINE_FLOORS = {"v5": 0.3, "v6": 0.5, "v6.2": 0.5}
+ROOM_STRIDE = 32           # stride (steps) of the room_new windows; v6p5_data.py sets a wider one (more days)
 W8_INDEX, W8_PARTS = "v6/room_emb/index_v6p2.json", "old-even,old-odd,even-trn"
 NEW_INDEXES = ("v6/room_emb/index_v6p2.json", "labelq/room_emb/index.json")
 OWNER = ("owner", "owner-button")
@@ -518,7 +519,7 @@ def cmd_build(a):
             continue
         e = np.load(emb_path(pc), mmap_mode="r")
         v = R.window_view(e)
-        idx = np.arange(FIRST_STEP - 15, len(v), 32)
+        idx = np.arange(FIRST_STEP - 15, len(v), ROOM_STRIDE)
         t = pc["t0"] + step_time(idx + 15)
         keep = np.array([not inside(iv, pc["device"], x) for x in t], bool)
         idx, t = idx[keep], t[keep]

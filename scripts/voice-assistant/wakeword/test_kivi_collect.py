@@ -169,6 +169,7 @@ class FakeRunner:
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(Q, "DAILY", tmp_path / "daily")
     monkeypatch.setattr(Q, "ROOT", tmp_path / "ds")
+    monkeypatch.setattr(Q, "WORK", tmp_path)
     (tmp_path / "ds" / "live").mkdir(parents=True)
     L.write_table(tmp_path / "ds" / "live" / "live_wakes.csv", [row(1, "20261111T100000.000Z", "true", source="auto-v1")])
     monkeypatch.setattr(Q, "free_gb", lambda path=None: 80.0)
@@ -340,3 +341,29 @@ def test_prune_never_follows_a_link_out_of_the_set(env, tmp_path):
     (root / "negatives-daily" / "a.wav").symlink_to(outside)
     Q.cmd_prune(Namespace(older_than_days=45, yes=True), out=lambda *_: None, today=D(2027, 2, 1))
     assert outside.exists()
+
+
+def test_prune_by_role_keep_day_and_embedded_ignores_open_items(env, monkeypatch):
+    from datetime import date as D
+    root = Q.ROOT
+    make_set(root, "negatives-daily", [("e1.wav", "2026-12-02T10:00:00.000Z", 1000, "d-20261202"),      # mine, embedded
+                                       ("e2.wav", "2026-12-04T10:00:00.000Z", 2000, "d-20261204"),      # mine, open item
+                                       ("keep.wav", "2026-12-06T10:00:00.000Z", 4000, "d-20261206"),    # mine, kept day
+                                       ("raw.wav", "2026-12-08T10:00:00.000Z", 8000, "d-20261208"),     # mine, not embedded
+                                       ("odd.wav", "2026-12-03T10:00:00.000Z", 16000, "d-20261203")])   # test
+    L = __import__("kivi_live_wakes")
+    (root / "live-misses").mkdir(exist_ok=True)
+    L.write_miss_table(root / "live-misses" / "daily_false_wakes.csv", [window(1, "20261204T100000.000Z")])
+    emb = Q.WORK / "labelq/room_emb"
+    emb.mkdir(parents=True, exist_ok=True)
+    (emb / "index.json").write_text(json.dumps({"pieces": [{"clip": f"negatives-daily/{n}"} for n in
+                                                           ("e1.wav", "e2.wav", "keep.wav", "odd.wav")]}))
+    ns = Namespace(older_than_days=0, yes=False, role="mine", keep_day=["2026-12-06"], embedded_ok=True)
+    out = []
+    Q.cmd_prune(ns, out=out.append, today=D(2026, 12, 14))
+    assert any(x.startswith("would delete 2 piece(s)") for x in out)
+    assert any("other day role 1" in x and "kept day (--keep-day) 1" in x and "not embedded yet 1" in x for x in out)
+    ns.yes = True
+    Q.cmd_prune(ns, out=lambda *_: None, today=D(2026, 12, 14))
+    left = sorted(p.name for p in (root / "negatives-daily").iterdir())
+    assert left == ["keep.wav", "manifest.jsonl", "odd.wav", "raw.wav"]

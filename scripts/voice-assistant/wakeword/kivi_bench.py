@@ -70,6 +70,14 @@ C5_SETS = (("clean", "vnext/feat/eval_pos_clean.npz"), ("tv10", "vnext/feat/eval
            ("quiet", "vnext/feat/eval_pos_quiet.npz"))
 DECOY_EVAL = ("v6p3r/decoys/feat/eval_decoy_clean.npz", "v6p3r/decoys/eval.manifest.csv")
 FIRST_TEST = "2026-11-09"
+P3_SEEN = {"<=11-08": "T", "11-10": "T+S"}          # v6p3: room 11-05/-06/-08, live and windows 11-08/-10; selection 11-10
+P3R_SEEN = {"<=11-08": "T", "11-10": "S", "11-12": "T"}   # v6p3r: 11-05 to -08 and 11-12; selection 11-10
+V64_SEEN = {"<=11-08": "T", "11-10": "T", "11-12": "T", "11-14": "S"}   # v6p4: trained on 11-05 to -12 (even); selection 11-14
+# v6p5 (K-010): trained on every collected day to 12-13, odd (TEST) and even; selection 11-20/-24, then retrained on all
+V65_SEEN = {"<=11-08": "T", "TEST": "T",
+            **{f"{m}-{d:02d}": "T" for m, first, last in (("11", 10, 30), ("12", 2, 12))
+               for d in range(first, last + 1, 2)},
+            "11-20": "T+S", "11-24": "T+S"}
 # name: (file stem under $KIVI_HOME without .tflite / .onnx, raw threshold, in-sample days {day group: mark})
 BASE_MODELS = {
     "v5": ("releases/v5-oye-kivi-2026-11-08/model/oye_kivi_next_uncalibrated", 0.9754, {"<=11-08": "T"}),
@@ -81,10 +89,9 @@ BASE_MODELS = {
              {"<=11-08": "T", "11-10": "S", "11-12": "T"}),
     # v6.4 = arm s2 of v6.4, released and live from 2026-11-16T16:30:33Z by owner override (in-sample days: see plan 13)
     "v6.4": ("releases/v6-p4-oye-kivi-2026-11-16/model/oye_kivi_ctx4_uncalibrated", 0.983, V64_SEEN),
+    # v6.5 = final A4 of v6.5, released and live from 2026-12-15T11:37:14Z by owner override (K-415; plan 2026-12-15)
+    "v6.5": ("releases/v6-p5-oye-kivi-2026-12-15/model/oye_kivi_ctx5_uncalibrated", 0.9895, V65_SEEN),
 }
-P3_SEEN = {"<=11-08": "T", "11-10": "T+S"}          # v6p3: room 11-05/-06/-08, live and windows 11-08/-10; selection 11-10
-P3R_SEEN = {"<=11-08": "T", "11-10": "S", "11-12": "T"}   # v6p3r: 11-05 to -08 and 11-12; selection 11-10
-V64_SEEN = {"<=11-08": "T", "11-10": "T", "11-12": "T", "11-14": "S"}   # v6p4: trained on 11-05 to -12 (even); selection 11-14
 
 
 # ---------------------------------------------------------------------------------------------
