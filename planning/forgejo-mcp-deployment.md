@@ -413,3 +413,29 @@ no-scope→full-access fallback, provider defaults, no rerun/resolve-thread API 
   Kanidm scopes. Hermes live acceptance stays at 3 servers; forgejo gets its own
   unauthenticated route checks (`test/mcp-gateway/forgejo-route-checks.py`) plus a
   manual owner-client test.
+
+**Rollout complete (2026-12-17, commits 8bd75056f → eff04a7de + test fix):**
+`forgejo-route-checks.py` **11/11 PASS** live — no-auth 401, metadata (Forgejo AS + six
+scopes), OIDC discovery + S256, stateful session through the gateway, garbage bearer
+rejected by Forgejo (`-32004`) on the first Forgejo-bound call. Pitfalls measured and
+fixed along the way (all commented in the charts):
+
+1. **Egress ipBlock on a service VIP fails** — Cilium DNATs to the Envoy pod
+   (svc 443 → pod 10443) before policy evaluation; select the Envoy pods + pod port.
+2. **The image resolves no external binaries as uid 65532** (grep/head: command not
+   found) — exec probes must use bash builtins only (`printf`/`read`/`[[ ]]`).
+3. **The gateway MCP hop sends Host as the BARE service DNS name** (no port; measured
+   in the backend refusal log) — allowlist exactly that; target-level Host set must
+   match it.
+4. **Lazy token validation**: initialize/tools/list answer 200 with any bearer shape;
+   only Forgejo-bound calls validate the token (401/-32004). Acceptance tests must
+   probe with `tools/call`, not `initialize`.
+
+**Owner test setup:** Claude Code `.mcp.json` (upstream user-guide shape):
+server `forgejo`, type `http`, url `https://mcp.grigri.cloud/forgejo/mcp`, oauth
+clientId `ab4f6f5d-2194-4916-8b9b-3e011b8ece31`, callbackPort 41998, scopes
+`openid read:repository write:repository read:issue write:issue read:user`.
+First connect → browser → Kanidm login → Forgejo consent (app `forgejo-mcp`) →
+`get_my_user_info` must return the owner's own Forgejo login. A grant is bound to one
+scope set: changing client scopes later requires revoking the grant (user settings →
+applications) and re-consenting.

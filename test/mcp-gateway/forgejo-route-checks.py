@@ -11,8 +11,9 @@ the Option C contract without any tokens or secrets:
   3. GET https://git.grigri.cloud/.well-known/openid-configuration → 200 with
      authorization_endpoint, token_endpoint, and code_challenge_methods_supported
      containing S256 (PKCE support for public clients).
-  4. POST /forgejo/mcp with a garbage Bearer token → 401 (Forgejo rejects invalid
-     tokens; may surface as HTTP 401 or a JSON-RPC -32004 error body with HTTP 401).
+  4. A garbage Bearer token: initialize answers 200 + Mcp-Session-Id (lazy
+     validation — initialize never reaches Forgejo), then a Forgejo-bound
+     tools/call is rejected with HTTP 401 / JSON-RPC -32004.
 
 No tokens, secrets or credentials appear in this file. Exit 0 all passed, 1 on
 any failure. Print PASS/FAIL lines like the other test scripts.
@@ -122,7 +123,12 @@ def main():
         except json.JSONDecodeError as e:
             check("OIDC discovery body is valid JSON", False, str(e))
 
-    # Check 4: POST /forgejo/mcp with garbage Bearer → 401 (or -32004 with HTTP 401)
+    # Check 4: a garbage Bearer is rejected on the first Forgejo-bound call.
+    # Measured upstream semantics (v3.7.1): initialize/tools/list never reach
+    # Forgejo and answer 200 even with an invalid token (lazy validation);
+    # tools/call reaches Forgejo, which rejects the token → HTTP 401 with
+    # JSON-RPC error -32004. So: initialize (expect 200 + Mcp-Session-Id),
+    # then tools/call get_my_user_info with that session (expect 401/-32004).
     status, hdrs, body = http_request(
         f"{BASE}/forgejo/mcp",
         method="POST",
@@ -133,22 +139,43 @@ def main():
         },
         data=init_body,
     )
-    # Accept either a plain 401 or a JSON-RPC error body with -32004 code
-    # (Forgejo may wrap the rejection in a JSON-RPC error response).
-    is_401 = status == 401
-    is_jsonrpc_error = False
-    if status == 401 and body:
-        try:
-            rpc = json.loads(body)
-            if rpc.get("error", {}).get("code") == -32004:
-                is_jsonrpc_error = True
-        except (json.JSONDecodeError, AttributeError):
-            pass
-    check("POST /forgejo/mcp with garbage Bearer → 401 (Forgejo rejects invalid tokens)",
-          is_401,
+    session = next((v for k, v in hdrs.items()
+                    if k.lower() == "mcp-session-id"), None)
+    check("initialize with garbage Bearer answers 200 + session (lazy token validation)",
+          status == 200 and bool(session),
+          f"got {status}, session={bool(session)}")
+
+    call_body = json.dumps({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {"name": "get_my_user_info", "arguments": {}},
+    }).encode()
+    status, hdrs, body = http_request(
+        f"{BASE}/forgejo/mcp",
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+            "Authorization": "Bearer garbage-token-that-is-not-valid",
+            **({"Mcp-Session-Id": session} if session else {}),
+        },
+        data=call_body,
+    )
+    # Body may be plain JSON or SSE-framed ("data: {...}"); accept either.
+    payload = body
+    if "data:" in body:
+        payload = "\n".join(line[5:].strip() for line in body.splitlines()
+                            if line.startswith("data:"))
+    has_32004 = False
+    try:
+        rpc = json.loads(payload)
+        has_32004 = rpc.get("error", {}).get("code") == -32004
+    except (json.JSONDecodeError, AttributeError):
+        pass
+    check("Forgejo-bound tools/call with garbage Bearer → 401/-32004",
+          status == 401 or has_32004,
           f"got {status}, body={body[:200]}")
-    if is_jsonrpc_error:
-        print("      (note: response included JSON-RPC error code -32004)")
 
     print()
     print(f"=== {sum(RESULTS)} passed, {RESULTS.count(False)} failed ===")
