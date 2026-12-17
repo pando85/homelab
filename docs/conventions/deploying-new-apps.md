@@ -244,9 +244,11 @@ group: each app has its own Kanidm client, its own `<app>-users` group and its o
 (`access` = `[<app>]`), so a token issued for another app never authorizes this one. Copy the
 three objects from the recipe in
 [`gateway-api-routes.md#authentication`](gateway-api-routes.md#authentication) (client,
-`SecurityPolicy`, stable route name). Apps with their own OIDC login keep it; the policy is added
-only when the app should not be reachable by anyone outside its group. Add people to the group by
-hand ([`kanidm.md`](../user-guide/kanidm.md)).
+`SecurityPolicy`, stable route name). Apps with their own OIDC login keep it, without a policy:
+the scope map group of their client already limits who gets in, and the policy can break the app's
+login cookies
+([`envoy-oidc-breaks-quoted-app-cookies.md`](../troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md)).
+Add people to the group by hand ([`kanidm.md`](../user-guide/kanidm.md)).
 
 ### 2.5 Secret Management
 

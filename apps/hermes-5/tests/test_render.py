@@ -34,12 +34,21 @@ class RenderTest(unittest.TestCase):
         cls.pod = cls.docs[("StatefulSet", "hermes-5")]["spec"]["template"]["spec"]
         cls.containers = {c["name"]: c for c in cls.pod["containers"]}
 
-    def test_only_the_webhook_path_is_unauthenticated(self):
-        policy = self.docs[("SecurityPolicy", "hermes-5-internal")]
-        targets = [t["name"] for t in policy["spec"]["targetRefs"]]
-        self.assertEqual(targets, ["hermes-5-internal"])
+    def test_the_dashboard_login_is_the_only_one_and_owner_only(self):
+        # an Envoy OIDC policy rewrites the Cookie header and breaks the dashboard's own login
+        # (docs/troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md)
+        self.assertEqual([k for k in self.docs if k[0] == "SecurityPolicy"], [])
+        clients = {k[1]: d for k, d in self.docs.items() if k[0] == "KanidmOAuth2Client"}
+        self.assertEqual(set(clients), {"hermes-5"})
+        self.assertEqual([m["group"] for m in clients["hermes-5"]["spec"]["scopeMap"]], ["hermes-5-users"])
+        env = {e["name"]: e.get("value") for e in self.containers["hermes-5"]["env"]}
+        # without a provider the dashboard would have no login
+        self.assertEqual(env["HERMES_DASHBOARD_OIDC_ISSUER"],
+                         "https://idm.grigri.cloud/oauth2/openid/hermes-5")
+        self.assertNotIn("HERMES_DASHBOARD_INSECURE", env)
+
+    def test_webhook_route_is_one_exact_post_path(self):
         hook = self.docs[("HTTPRoute", "hermes-5-forkline-hook")]
-        self.assertNotIn("hermes-5-forkline-hook", targets)
         self.assertEqual(len(hook["spec"]["rules"]), 1)
         match, = hook["spec"]["rules"][0]["matches"]
         self.assertEqual(match["path"], {"type": "Exact", "value": "/hooks/forkline"})
