@@ -68,16 +68,15 @@ spec:
               # Rust jobs compete for the cores.
               cpu: "1"
             limits:
-              # RAM 11Gi + ~4.4Gi swap = ~15.4Gi per job. One calypso rustc
+              # RAM 12Gi + ~4.4Gi swap = ~16.4Gi per job. One calypso rustc
               # (calypso_control_plane tests) reaches 11.1-11.4GiB, and slow builds are
-              # preferred to killed ones (owner decision, 2026-12-17).
+              # preferred to killed ones. The owner keeps 12Gi of RAM (2026-12-17).
               #
-              # 12Gi -> 11Gi on purpose: in the week before, 4 of the 6 runner losses here
-              # were kubelet evictions (memory.available<500Mi), not OOM kills. Other pods
-              # plus the OS take ~2-2.8GiB of the 14.5GiB while a build runs, so a 12Gi
-              # runner crosses the threshold. Swap does not count towards it. For more room
-              # raise the request (more swap), not this limit.
-              memory: "11Gi"
+              # Watch for kubelet evictions (memory.available<500Mi): 4 of the 6 runner
+              # losses in the week before swap was enabled. Other pods plus the OS take
+              # ~2-2.8GiB of the 14.5GiB during a build. If they continue, lower this limit
+              # and raise the request (more swap) instead.
+              memory: "12Gi"
               # 8 cores = 2 concurrent jobs x CARGO_BUILD_JOBS/-j4. Was 5: over
               # 2026-11-03..10 the runner sat on that limit (peak 5.0 cores, mean
               # 0.92) and was CFS-throttled in 15.6% of periods while the node
@@ -90,7 +89,7 @@ spec:
           env:
             - name: DOCKER_HOST
               value: unix:///sock/docker.sock
-            # Caps Rust/make parallelism so peak RSS stays near the 11Gi limit:
+            # Caps Rust/make parallelism so peak RSS stays near the 12Gi limit:
             # cargo defaults to one linker/rustc job per core, so per-job RSS
             # multiplies with the CPU count and blows the cgroup ceiling. Same
             # rationale as the prusik runner; these are the build-throughput knobs
@@ -207,8 +206,8 @@ spec:
               # upper bound on pressure, not an RSS demand figure. What it does prove
               # is that the ceiling, not the workload, is the binding number here.
               #
-              # 4Gi is what is left of the node budget next to the runner's 11Gi:
-              # pod limits sum to 15.1Gi against 12.53Gi allocatable, while the
+              # 4Gi is what is left of the node budget next to the runner's 12Gi:
+              # pod limits sum to 16.1Gi against 12.53Gi allocatable, while the
               # observed concurrent working set stays near 11Gi (runner 7d peak
               # ~10Gi, daemon 0.1-0.85Gi). If docker jobs need more than this, the
               # fix is moving them off DinD or rebalancing against the runner, not
@@ -633,8 +632,8 @@ spec:
             path: /srv/ci-runner/docker
             type: Directory
       # No pod-level `resources` block. Limits are per-container and sum to
-      # ~15.1Gi, which exceeds this node's 12.53Gi allocatable. The runner's
-      # 11Gi limit prioritizes headroom for a heavy build over the strict
+      # ~16.1Gi, which exceeds this node's 12.53Gi allocatable. The runner's
+      # 12Gi limit prioritizes headroom for a heavy build over the strict
       # "pod dies before node" property. The legacy StatefulSet notes
       # pod-level resources do not work under kata.
       restartPolicy: Always

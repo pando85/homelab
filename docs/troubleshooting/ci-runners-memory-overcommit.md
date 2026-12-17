@@ -123,8 +123,8 @@ parallelism inside a job, not job concurrency, and the calypso Validation job al
 - **k8s-amd64-1:** 4 kubelet evictions and 2 OOM restarts. `journalctl -u k3s | grep eviction_manager`
   on the node tells them apart.
 
-Mitigation, **k8s-amd64-1 only:** kubelet `LimitedSwap` plus a runner request of 8Gi and limit of 11Gi
-(~4.4Gi swap, ~15.4Gi in total). Check it with `memory.swap.max` / `memory.swap.peak` in the runner's
+Mitigation, **k8s-amd64-1 only:** kubelet `LimitedSwap` plus a runner request of 8Gi and limit of 12Gi
+(~4.4Gi swap, ~16.4Gi in total). Check it with `memory.swap.max` / `memory.swap.peak` in the runner's
 cgroup. prusik stays without pod swap: its swapfile shares the disk with etcd
 (`prusik-etcd-swap-thrash.md`), so heavy jobs can still be OOM-killed there.
 
