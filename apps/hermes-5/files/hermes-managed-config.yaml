@@ -53,17 +53,22 @@ telegram:
         topics:
           - name: BLOG
 
-# Nothing persists what untrusted worker text says. The toolsets below already remove the memory and
-# skill tools; Hermes' automatic background review and the skill curator are separate forks with a
-# memory/skill tool whitelist of their own that ignore agent.disabled_toolsets, so they are switched off
-# here, together with the memory prompt injection and nudges. (The other instances keep them on.)
+# Memory is persistent and on, but only where a human types: the webhook route and cron keep the
+# Forkline server alone, so untrusted worker text reaches no memory tool and cannot be carried into a
+# later run. Hermes' automatic background review and the skill curator stay off: they are separate
+# forks with a memory/skill tool whitelist of their own that ignores agent.disabled_toolsets and the
+# per-route toolset pin, so they would capture worker text into memory regardless. (The other
+# instances keep them on.)
 auxiliary:
   background_review:
-    enabled: false
+    enabled: false              # auto-capture bypasses the toolsets below: stays off on purpose
 memory:
-  memory_enabled: false
-  user_profile_enabled: false
-  nudge_interval: 0
+  memory_enabled: true
+  user_profile_enabled: true
+  memory_char_limit: 2200
+  user_char_limit: 1375
+  flush_min_turns: 6
+  nudge_interval: 10            # hermes-0's values, mirrored
 skills:
   creation_nudge_interval: 0
 curator:
@@ -93,15 +98,17 @@ mcp_servers:
 
 # Tool surface of every entry point. Untrusted worker output reaches the agent through the webhook
 # route, Telegram, cron and the dashboard chat, and the pod environment holds the Forkline token,
-# the Telegram token, the route secret and the OIDC client secret. So no entry point gets a shell,
-# files, code execution, a browser or the web: the only tools are the two MCP servers (Forkline and
-# Grafana) plus todo and clarify.
+# the Telegram token, the route secret and the OIDC client secret. The machine tools (shell, files,
+# memory) are therefore given only to the two entry points a human drives, Telegram and the dashboard
+# chat (`cli`), whose input is the owner's own. The webhook route and cron carry worker text and stay
+# at the Forkline server: no shell, no files, no memory to carry an injected instruction into a later
+# run. No entry point gets code execution, a browser or the web.
 #  - agent.disabled_toolsets is subtracted last, for every platform (gateway, Telegram, webhook,
 #    cron and the dashboard chat, which runs the `cli` platform). Cron layers its own denylist
 #    (cronjob, messaging, clarify, memory) on top.
-#  - platform_toolsets pins each platform to explicit MCP server names, which Hermes treats as an
-#    allowlist. `webhook` is the default for routes without their own list; the route below sets
-#    its own.
+#  - platform_toolsets pins each platform to explicit toolset names, which Hermes treats as an
+#    allowlist: a toolset absent here reaches that platform even when it is not in disabled_toolsets.
+#    `webhook` is the default for routes without their own list; the route below sets its own.
 # apps/hermes-5/tests/test_hermes_toolsets.py proves the result against the pinned Hermes code.
 agent:
   max_turns: 200                  # per run (the Hermes default is 500)
@@ -118,14 +125,11 @@ agent:
     - video_gen
     - bfl
     - computer_use
-    - terminal
     - skills
     - browser
     - cronjob
-    - file
     - tts
     - stt
-    - memory
     - context_engine
     - session_search
     - project
@@ -140,13 +144,17 @@ agent:
     - feishu_doc
     - feishu_drive
     - spotify
-    - coding
-    - debugging
+    # coding and debugging are composites that contain every file, terminal and memory tool; the agent
+    # subtracts disabled_toolsets at TOOL granularity, so leaving them here would silently undo the
+    # file/terminal/memory pin. Their other tools stay off through the individual entries above
+    # (web, browser, code_execution, skills, delegation, session_search, computer_use, vision).
     - safe
 
 platform_toolsets:
-  cli: [forkline, homelab-grafana]
-  telegram: [forkline, homelab-grafana]
+  # the human-driven entry points: the two MCP servers plus files, shell and memory
+  cli: [forkline, homelab-grafana, file, terminal, memory]
+  telegram: [forkline, homelab-grafana, file, terminal, memory]
+  # worker text arrives here: the Forkline server only, never the machine tools
   webhook: [forkline]
   cron: [forkline]
 

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""The managed config must leave every Hermes entry point without shell, files, web or memory.
+"""The managed config pins each Hermes entry point to exactly the tools that entry point may have.
+
+The owner drives Telegram and the dashboard chat, so those two get the machine tools (files, shell,
+memory). Untrusted worker text arrives through the webhook route and cron, so those keep the Forkline
+MCP server alone: no shell, no files, no memory that could carry an injected instruction into a later
+run. No entry point gets code execution, a browser or the web.
 
 Runs the pinned Hermes release's own code (``hermes_source.locate``: shallow clone and virtualenv
 cached under ``~/.cache/homelab-hermes``) in a subprocess against the chart's managed config and
@@ -25,8 +30,18 @@ import hermes_source  # noqa: E402
 
 MANAGED = os.path.join(hermes_source.CHART, "files", "hermes-managed-config.yaml")
 MCP = {"forkline", "homelab-grafana"}
+# the machine tools: granted to the two entry points a human drives, never to the worker-carrying ones
+MACHINE = {"file", "terminal", "memory"}
+MACHINE_TOOLS = {"memory", "patch", "read_file", "search_files", "terminal", "write_file"}
+# the terminal toolset's full static list: process_manage is registered with it, and the TUI gateway
+# catalog (built without agent.disabled_toolsets) shows it even where the runtime gates it out
+TUI_MACHINE_CATALOG = MACHINE_TOOLS | {"process_manage"}
+HUMAN_ENTRY_POINTS = ("cli", "telegram")
+WORKER_ENTRY_POINTS = ("webhook", "cron", "route")
 # natives that may remain; the rest of the native tool surface is the thing under test
 HARMLESS_NATIVE_TOOLS = {"todo", "clarify"}
+# the tool_search bridge: how the TUI gateway reaches whatever its pin allows
+BRIDGE_TOOLS = {"tool_search", "tool_describe", "tool_call"}
 
 PROBE = r"""
 import json, os, sys
@@ -65,7 +80,11 @@ from gateway.config import Platform, load_gateway_config
 webhook = load_gateway_config().platforms.get(Platform.WEBHOOK)
 if webhook is not None and webhook.enabled:
     adapter = WebhookAdapter(webhook)
-    class Source: chat_id = "webhook:forkline:delivery-1"
+    class Source:
+        # current Hermes keys the per-route toolsets override on user_id ("webhook:{route}", GHSA-2fmg-cjqm-hhrj);
+        # older releases read chat_id. Both are set so the probe works against either.
+        user_id = "webhook:forkline"
+        chat_id = "webhook:forkline:delivery-1"
     override = adapter.toolsets_for_source(Source())
     routed = dict(cfg); routed["platform_toolsets"] = dict(cfg.get("platform_toolsets") or {}, webhook=override)
     enabled = _get_platform_tools(routed, "webhook")
@@ -93,7 +112,9 @@ out["prefs"] = {
     "streaming": (cfg.get("streaming") or {}).get("enabled"),
     "background_review": review_enabled,
     "curator": curator.is_enabled(),
-    "memory": {k: (cfg.get("memory") or {}).get(k) for k in ("memory_enabled", "user_profile_enabled", "nudge_interval")},
+    "memory": {k: (cfg.get("memory") or {}).get(k) for k in
+               ("memory_enabled", "user_profile_enabled", "nudge_interval", "memory_char_limit",
+                "user_char_limit", "flush_min_turns")},
     "skill_nudge": (cfg.get("skills") or {}).get("creation_nudge_interval"),
     "max_turns": (cfg.get("agent") or {}).get("max_turns"),
     "session_reset": (cfg.get("session_reset") or {}).get("mode"),
@@ -150,55 +171,97 @@ class ToolsetTest(unittest.TestCase):
             self.assertTrue({"terminal", "read_file", "web_search"} <= names, (platform, sorted(names)))
         self.assertIn("memory", self.control["cli"]["tools"])
 
-    def test_pinned_entry_points_get_only_the_mcp_servers(self):
-        expected = {"cli": MCP, "telegram": MCP, "webhook": {"forkline"}, "cron": {"forkline"},
-                    "route": {"forkline"}}
-        for entry, servers in expected.items():
-            self.assertEqual(set(self.managed[entry]["toolsets"]), servers, entry)
+    def test_human_entry_points_get_the_mcp_servers_and_the_machine_tools(self):
+        for entry in HUMAN_ENTRY_POINTS:
+            self.assertEqual(set(self.managed[entry]["toolsets"]), MCP | MACHINE, entry)
 
-    def test_dashboard_chat_built_by_tui_gateway_gets_the_pin_plus_project_tools_only(self):
+    def test_worker_entry_points_get_the_forkline_server_only(self):
+        """Webhook and cron carry untrusted worker text: no shell, no files, no memory."""
+        for entry in WORKER_ENTRY_POINTS:
+            self.assertEqual(set(self.managed[entry]["toolsets"]), {"forkline"}, entry)
+        for entry in WORKER_ENTRY_POINTS:
+            self.assertLessEqual(set(self.managed[entry]["tools"]), HARMLESS_NATIVE_TOOLS, entry)
+
+    def test_dashboard_chat_built_by_tui_gateway_gets_the_cli_pin(self):
         """The TUI gateway ignores agent.disabled_toolsets: the `cli` pin is the only control there."""
         tui = self.managed["tui"]
         self.assertIsNotNone(tui["toolsets"], "tui_gateway fell back to every toolset")
-        self.assertEqual(set(tui["toolsets"]), MCP | {"project"})
-        # the project tools (project_create/list/switch: a registry of workspaces, no shell or files)
-        # sit behind the tool_search bridge, which can reach nothing else
-        self.assertEqual(tui["catalog"], ["project_create", "project_list", "project_switch"])
-        self.assertLessEqual(set(tui["tools"]), {"tool_search", "tool_describe", "tool_call"})
+        self.assertEqual(set(tui["toolsets"]), MCP | MACHINE)
+        # the tool_search bridge reaches exactly the machine tools and nothing else (no web, no
+        # code execution, no skills, no delegation: those stay individually disabled)
+        self.assertEqual(set(tui["catalog"]), TUI_MACHINE_CATALOG)
+        self.assertLessEqual(set(tui["tools"]), MACHINE_TOOLS | BRIDGE_TOOLS)
+
+    def test_disabled_toolsets_keeps_the_composites_that_would_undore_the_pin(self):
+        """coding/debugging contain every file, terminal and memory tool; the agent subtracts
+        disabled_toolsets at TOOL granularity, so they must not be listed here or the pin is a no-op."""
+        disabled = set(self.managed["agent_disabled"])
+        self.assertFalse(disabled & (MACHINE | {"coding", "debugging"}), sorted(disabled))
+        # everything else the Foreman must not reach stays off
+        for still_off in ("web", "search", "browser", "code_execution", "skills", "delegation",
+                          "session_search", "computer_use", "cronjob", "vision", "project"):
+            self.assertIn(still_off, disabled, still_off)
+
+    def test_file_terminal_memory_tools_reach_the_human_entry_points(self):
+        for entry in HUMAN_ENTRY_POINTS:
+            self.assertTrue(MACHINE_TOOLS <= set(self.managed[entry]["tools"]),
+                            (entry, sorted(set(self.managed[entry]["tools"]))))
+
+    def test_nothing_the_owner_did_not_ask_for_is_enabled(self):
+        """The machine tools are the only addition over the previous surface."""
+        for entry in HUMAN_ENTRY_POINTS:
+            extra = set(self.managed[entry]["tools"]) - MACHINE_TOOLS - BRIDGE_TOOLS
+            self.assertLessEqual(extra, HARMLESS_NATIVE_TOOLS, (entry, sorted(extra)))
+
+    def test_memory_settings_mirror_hermes_0(self):
+        prefs = self.managed["prefs"]
+        self.assertEqual(prefs["memory"], {
+            "memory_enabled": True, "user_profile_enabled": True, "nudge_interval": 10,
+            "memory_char_limit": 2200, "user_char_limit": 1375, "flush_min_turns": 6})
 
     def test_output_preferences_are_the_owners_not_the_defaults(self):
-        prefs, control = self.managed["prefs"], self.control["prefs"]
+        prefs = self.managed["prefs"]
         self.assertEqual(prefs["tool_progress"], {"telegram": "off", "webhook": "off", "cli": "off"})
         self.assertFalse(prefs["show_reasoning"])
         self.assertTrue(prefs["streaming"])
         self.assertEqual((prefs["max_turns"], prefs["session_reset"]), (200, "idle"))
-        # the control (seeded defaults) is what made hermes-5 verbose
-        self.assertNotEqual(control["tool_progress"]["telegram"], "off")
+        # (the older expectation here compared against the seeded defaults; the image's shipped default
+        # for tool_progress has since become "off", so it no longer distinguishes the managed config)
 
-    def test_nothing_persists_what_workers_say(self):
+    def test_auto_capture_stays_off_now_that_memory_is_on(self):
+        """Memory persists, so the forks that write to it on their own must stay off: background review
+        and the curator carry their own memory/skill whitelist and ignore both agent.disabled_toolsets
+        and the per-route toolset pin, which would let worker text into memory regardless."""
         prefs = self.managed["prefs"]
         self.assertFalse(prefs["background_review"], "automatic background review must be off")
         self.assertFalse(prefs["curator"])
-        self.assertEqual(prefs["memory"], {"memory_enabled": False, "user_profile_enabled": False, "nudge_interval": 0})
         self.assertEqual(prefs["skill_nudge"], 0)
-        control = self.control["prefs"]
-        self.assertTrue(control["background_review"])  # the default the pins replace
 
     def test_the_route_override_is_what_the_adapter_returns(self):
         self.assertEqual(self.managed["route"]["override"], ["forkline"])
 
-    def test_no_entry_point_has_a_native_tool_beyond_the_harmless_ones(self):
-        for entry in ("cli", "telegram", "webhook", "cron", "route"):
-            self.assertEqual(self.managed[entry]["tools"], [], entry)
-        # platforms that are not enabled or not pinned still fall under agent.disabled_toolsets
-        for entry in ("api_server", "discord"):
+    def test_worker_entry_points_have_no_native_tool_at_all(self):
+        for entry in WORKER_ENTRY_POINTS:
             self.assertLessEqual(set(self.managed[entry]["tools"]), HARMLESS_NATIVE_TOOLS, entry)
-
-    def test_memory_and_skill_management_are_off_everywhere(self):
-        for entry in ("cli", "telegram", "webhook", "cron", "route", "api_server", "discord"):
+            self.assertFalse(set(self.managed[entry]["tools"]) & MACHINE_TOOLS, entry)
+        # platforms that are not pinned fall under agent.disabled_toolsets alone. Neither is enabled by
+        # this chart; they are checked because removing file/terminal from that list widens them.
+        for entry in ("api_server", "discord"):
             tools = set(self.managed[entry]["tools"])
-            self.assertFalse(tools & {"memory", "skill_manage", "cronjob", "delegate_task", "send_message"},
-                             entry)
+            self.assertFalse(tools & {"web_search", "web_extract", "execute_code", "skill_manage",
+                                      "delegate_task", "browser_exec", "session_search"},
+                             (entry, sorted(tools)))
+
+    def test_memory_reaches_only_the_human_entry_points(self):
+        for entry in WORKER_ENTRY_POINTS:
+            self.assertNotIn("memory", self.managed[entry]["tools"], entry)
+        for entry in HUMAN_ENTRY_POINTS:
+            self.assertIn("memory", self.managed[entry]["tools"], entry)
+        # skill management, cron and delegation are off everywhere, including the human entry points
+        for entry in HUMAN_ENTRY_POINTS + WORKER_ENTRY_POINTS + ("api_server", "discord"):
+            tools = set(self.managed[entry]["tools"])
+            self.assertFalse(tools & {"skill_manage", "cronjob", "delegate_task", "send_message"},
+                             (entry, sorted(tools)))
 
     def test_a_missing_auth_json_does_not_stop_the_agent(self):
         """Fresh instance: the provider resolves (model advanced on Isidoro) with no key."""
