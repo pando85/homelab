@@ -59,11 +59,13 @@ app-template:
             - 0.0.0.0
             - --http-port
             - "3000"
-            # The gateway calls this service by cluster DNS name, but the
-            # original Host header (mcp.grigri.cloud) is what the backend
-            # allowlists. The gateway rewrites Host at the target level.
+            # Measured 2026-12-17: the gateway's MCP hop delivers Host as the
+            # target service DNS name (a target-level Host rewrite to the public
+            # name did NOT take effect — 403 unacceptable Host). Allowlist both
+            # the service name (gateway path, grafana-mcp precedent) and the
+            # public name (exec probes connect directly with that Host).
             - --allowed-hosts
-            - mcp.grigri.cloud
+            - mcp.grigri.cloud,forgejo-mcp.forgejo-mcp.svc.cluster.local:3000
             - --url
             - https://git.grigri.cloud
           # No FORGEJO_ACCESS_TOKEN or any env token. The server runs in

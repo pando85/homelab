@@ -292,9 +292,9 @@ def main():
         check("forgejo target is the in-cluster service, split host/port/path",
               fjtgt["mcp"] == {"host": "forgejo-mcp.forgejo-mcp.svc.cluster.local",
                                 "port": 3000, "path": "/mcp"}, str(fjtgt["mcp"]))
-        check("forgejo target rewrites Host to mcp.grigri.cloud (backend --allowed-hosts)",
+        check("forgejo target pins Host to the service DNS name (backend --allowed-hosts)",
               (fjtgt.get("policies") or {}).get("requestHeaderModifier")
-              == {"set": {"Host": "mcp.grigri.cloud"}},
+              == {"set": {"Host": "forgejo-mcp.forgejo-mcp.svc.cluster.local:3000"}},
               str(fjtgt.get("policies")))
         check("forgejo target has no backendTLS (plain HTTP inside the cluster)",
               "backendTLS" not in (fjtgt.get("policies") or {}))
