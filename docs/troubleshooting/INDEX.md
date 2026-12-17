@@ -16,7 +16,7 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 - [Ansible & Infrastructure](#ansible--infrastructure) (2 entries)
 - [LLM Infrastructure](#llm-infrastructure) (3 entries)
 - [Desktop & Home](#desktop--home) (18 entries)
-- [Applications](#applications) (14 entries)
+- [Applications](#applications) (15 entries)
 
 ---
 
@@ -617,6 +617,14 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   `kanidm.oauth2Client.refreshTokenExpiry` (Kaniop `spec.refreshTokenExpiry`, set to 31536000 = 1 year). The
   consent "Proceed" page cannot be removed for a public localhost client. See
   `docs/troubleshooting/mcp-gateway-oauth-reauth.md`
+
+- ChatGPT connector to `mcp.grigri.cloud` fails "Access Denied" after Kanidm login: ChatGPT is an
+  OIDC client and always requests `openid email` plus the route scope, but the human scope grants
+  mapped only MCP scopes, and Kanidm refuses the whole authorization when any requested scope is
+  ungranted. Fix: grant `openid`/`email` to `mcp-firecrawl-users` AND drop the firecrawl route's
+  `!has(jwt.email)`/`!has(jwt.preferred_username)` rules (other routes keep them). Diagnose via
+  Loki (`{namespace="kanidm"} |= "chatgpt"`), not `kubectl logs` (rotation). See
+  `docs/troubleshooting/mcp-gateway-chatgpt-connector.md`
 
 - Kanidm restore requires `KanidmRestore` CR with matching `targetRef.uid`, pinned `restoreImage`,
   and safety backup (or break-glass annotations). Restore job permission bug (#1005) causes failures.

@@ -195,10 +195,9 @@ def main():
                                             "scopesSupported": ["mcp_firecrawl"]},
               str(fauthn["resourceMetadata"]))
         frules = [r["require"] for r in fpol["authorization"]["rules"]]
-        check("firecrawl authorization is fail-closed: no identity claims, then mcp_firecrawl",
+        check("firecrawl authorization requires mcp_firecrawl and tolerates identity claims "
+              "(ChatGPT OIDC connector requests openid email)",
               frules == [
-                  "!has(jwt.email)",
-                  "!has(jwt.preferred_username)",
                   "has(jwt.scope) && jwt.scope.split(' ').exists(s, s == 'mcp_firecrawl')",
               ], json.dumps(frules))
         fremoved = fpol["requestHeaderModifier"]["remove"]
@@ -397,11 +396,13 @@ def main():
     check("no Ingress is rendered (the HTTPRoute is the only serving path)",
           find(docs, "Ingress") is None)
     o2c = find(docs, "KanidmOAuth2Client")["spec"]
-    check("OAuth2 client stays public and strict with exactly the OpenCode loopback and Forkline callbacks",
+    check("OAuth2 client stays public and strict with exactly the OpenCode loopback, Forkline "
+          "and ChatGPT connector callbacks",
           o2c["public"] is True and o2c["strictRedirectUrl"] is True
           and o2c["redirectUrl"] == ["http://127.0.0.1:15000/callback",
                                      "https://app.forkline.dev/api/v1/mcp/oauth/callback",
-                                     "https://app.staging.forkline.dev/api/v1/mcp/oauth/callback"])
+                                     "https://app.staging.forkline.dev/api/v1/mcp/oauth/callback",
+                                     "https://chatgpt.com/connector/oauth/z_bkM_wpXXJl"])
     check("no PKCE relaxation: allowInsecureClientDisablePkce is absent",
           "allowInsecureClientDisablePkce" not in o2c)
     smap = {e["group"]: e["scopes"] for e in o2c["scopeMap"]}
@@ -413,14 +414,14 @@ def main():
           set(smap) == {"mcp-gateway-agents", "mcp-context7-users",
                         "mcp-firecrawl-users", "mcp-playwright-users", "grafana-users"}
           and smap["mcp-context7-users"] == ["mcp_context7"]
-          and smap["mcp-firecrawl-users"] == ["mcp_firecrawl"]
+          and smap["mcp-firecrawl-users"] == ["mcp_firecrawl", "openid", "email"]
           and smap["mcp-playwright-users"] == ["mcp_playwright"]
           and smap["grafana-users"] == ["mcp_grafana"], str(smap))
     groups = [d for d in docs if d.get("kind") == "KanidmGroup"]
     workload_grp = next((g for g in groups if g["metadata"]["name"] == "mcp-gateway-agents"), None)
-    check("workload group members are service accounts only (grafana-mcp, no new SA, no person)",
+    check("workload group members are service accounts only (grafana-mcp, hermes-5-mcp, no person)",
           workload_grp is not None
-          and workload_grp["spec"]["members"] == ["grafana-mcp"],
+          and workload_grp["spec"]["members"] == ["grafana-mcp", "hermes-5-mcp"],
           str(workload_grp["spec"]["members"] if workload_grp else None))
     for g in groups:
         if g["metadata"]["name"] in ("mcp-context7-users", "mcp-firecrawl-users",

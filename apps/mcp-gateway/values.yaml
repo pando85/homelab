@@ -537,8 +537,17 @@ agentgateway-standalone:
                 - mcp_firecrawl
           authorization:
             rules:
-              - require: "!has(jwt.email)"
-              - require: "!has(jwt.preferred_username)"
+              # ChatGPT's connector is a standard OIDC client: it always asks for
+              # `openid email` on top of the route scope, and Kanidm refuses the
+              # WHOLE authorization when a requested scope is not granted
+              # (measured 2026-12-17, see
+              # docs/troubleshooting/mcp-gateway-chatgpt-connector.md). The human
+              # grant below therefore includes openid/email, and this route
+              # accepts the resulting identity-bearing tokens. Unlike grafana
+              # (caller-preserving passthrough), firecrawl has no per-caller
+              # upstream identity, so identity claims change nothing here: the
+              # mcp_firecrawl scope remains the gate. The other routes keep
+              # their no-identity-claims rules.
               - require: "has(jwt.scope) && jwt.scope.split(' ').exists(s, s == 'mcp_firecrawl')"
           requestHeaderModifier:
             remove:
@@ -736,10 +745,14 @@ kanidm:
     # the owner in Kanidm and is never declared in this chart
     # (docs/user-guide/kanidm.md). `grafana-users` is the existing group from
     # system/monitoring/resources/kanidm-groups-grafana.yaml; no membership change.
-    # Only the MCP scopes are mapped. `openid`/`email`/`profile` are deliberately
-    # absent: a native MCP client asks for exactly the `scopes_supported` values
-    # this chart's RFC 9728 document advertises, and a bearer carrying identity
-    # claims is refused by the route policy anyway.
+    # Native MCP clients ask for exactly the `scopes_supported` values this
+    # chart's RFC 9728 document advertises, so the other human groups map only
+    # their MCP scope and their routes refuse identity-bearing bearers.
+    # EXCEPTION: ChatGPT's connector is a standard OIDC client and always asks
+    # for `openid email` in addition to the route scope, so mcp-firecrawl-users
+    # also grants openid/email and the firecrawl route accepts identity claims
+    # (see its authorization rules and
+    # docs/troubleshooting/mcp-gateway-chatgpt-connector.md).
     # GATE, stated rather than assumed: Kanidm refuses the WHOLE authorization
     # when any requested scope is not in the granted set, so a client that also
     # asks for `offline_access` (refresh tokens) has to be settled as its own
@@ -753,6 +766,10 @@ kanidm:
       - group: mcp-firecrawl-users
         scopes:
           - mcp_firecrawl
+          # ChatGPT connector (OIDC) always requests these alongside the route
+          # scope; granting them only lets the holder ASK for identity claims.
+          - openid
+          - email
       - group: mcp-playwright-users
         scopes:
           - mcp_playwright
