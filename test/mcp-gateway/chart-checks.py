@@ -117,8 +117,8 @@ def main():
             check(f"{chart}: renders fail-closed (routes: [])", cfg.get("routes") == [],
                   f"routes={cfg.get('routes')!r}")
         else:
-            check(f"{chart}: renders with approved routes (context7 + grafana + firecrawl)",
-                  len(cfg.get("routes", [])) >= 3,
+            check(f"{chart}: renders with approved routes (context7 + grafana + firecrawl + forgejo)",
+                  len(cfg.get("routes", [])) >= 4,
                   f"routes={len(cfg.get('routes', []))}")
         check(f"{chart}: admin listener off", cfg["config"].get("adminAddr") == "off")
         check(f"{chart}: no committed session key in the rendered config",
@@ -306,6 +306,9 @@ def main():
     check("mcp-gateway: humanScopeMap has mcp-firecrawl-users group",
           "mcp-firecrawl-users" in pub_hsm_block,
           pub_hsm_block[:120] or "not found")
+    check("mcp-gateway: humanScopeMap has mcp-playwright-users group",
+          "mcp-playwright-users" in pub_hsm_block,
+          pub_hsm_block[:120] or "not found")
     check("mcp-gateway: humanScopeMap still has grafana-users group",
           "grafana-users" in pub_hsm_block,
           pub_hsm_block[:120] or "not found")
@@ -345,9 +348,10 @@ def main():
         smap = {e["group"]: e["scopes"] for e in o2c["spec"]["scopeMap"]}
         check("mcp-gateway: rendered scopeMap has exactly 5 group entries",
               set(smap) == {"mcp-gateway-agents", "mcp-context7-users",
-                            "mcp-firecrawl-users", "mcp-playwright-users", "grafana-users"},
+                            "mcp-firecrawl-users", "mcp-playwright-users",
+                            "grafana-users"},
               str(sorted(smap)))
-        check("mcp-gateway: mcp-gateway-agents still grants all 3 mcp scopes (agent path)",
+        check("mcp-gateway: mcp-gateway-agents still grants all route mcp scopes (agent path)",
               {"mcp_firecrawl", "mcp_grafana", "mcp_context7"} <= set(smap.get("mcp-gateway-agents", [])),
               str(smap.get("mcp-gateway-agents")))
         check("mcp-gateway: mcp-context7-users grants mcp_context7",
@@ -768,6 +772,9 @@ def main():
                     vals_txt) is not None)
     check("mcp-gateway: firecrawl route ships enabled",
           re.search(r"\n  firecrawl:\n(?:.*\n)*?\s{4}enabled: true",
+                    vals_txt) is not None)
+    check("mcp-gateway: forgejo route ships enabled",
+          re.search(r"\n  forgejo:\n(?:.*\n)*?\s{4}enabled: true",
                     vals_txt) is not None)
     adm_vals_txt = open("apps/mcp-gateway-admin/values.yaml").read()
     check("mcp-gateway-admin: vault route ships disabled",

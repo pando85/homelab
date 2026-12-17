@@ -391,8 +391,25 @@ claimMap audiences via kaniop. The Option-B chart/route skeleton carries over.
 Forgejo-issued tokens; scope concerns resolved by the preferred grant scopes (Option C
 section). Verified: Bearer acceptance, JWT token format, grant-scope enforcement,
 no-scope→full-access fallback, provider defaults, no rerun/resolve-thread API on 16.0.7.
-Remaining verification before implementation: PKCE/public-client support in the Forgejo
-authorize flow, JWT `iss`/`aud` values + JWKS endpoint for gateway `mcpAuthentication`,
-RFC 8414/OIDC discovery compatibility for MCP clients, and whether the gateway forwards
-the inbound Authorization header to the MCP backend when no JWT policy strips it
-(repo measurements say headers propagate unless removed — confirm for this route shape).
+
+**Option C implementation facts (2026-12-17):**
+
+- Forgejo access-token JWTs carry only `gnt`/`tt`/`exp` (no `iss`/`aud`/`sub` —
+  `newAccessTokenResponse`, routers/web/auth/oauth.go) → **no edge JWT validation
+  possible** (agentgateway always requires `iss`). The route passes `Authorization`
+  through untouched; Forgejo validates every call; backend 401s without a token.
+- PKCE S256 + public clients supported (`ConfidentialClient: false`); grants:
+  authorization_code + refresh_token only (no password/client_credentials).
+- RFC 8414 metadata 404; OIDC discovery 200 with all endpoints + S256 — MCP clients
+  must use the OIDC-discovery fallback.
+- **OAuth2 app registered** (live, via API): name `forgejo-mcp`, public client,
+  client_id `ab4f6f5d-2194-4916-8b9b-3e011b8ece31`, redirect URIs
+  `http://localhost:41998/callback` and `http://127.0.0.1:41998/callback`
+  (Claude Code callback port from the upstream user guide; add URIs via
+  user settings → applications if another client needs a different port).
+- Canonical scope string for clients/metadata:
+  `openid read:repository write:repository read:issue write:issue read:user`.
+- Kanidm `mcp_forgejo` scope/group from the B draft reverted — this route does not use
+  Kanidm scopes. Hermes live acceptance stays at 3 servers; forgejo gets its own
+  unauthenticated route checks (`test/mcp-gateway/forgejo-route-checks.py`) plus a
+  manual owner-client test.

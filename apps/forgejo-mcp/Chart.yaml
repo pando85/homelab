@@ -1,0 +1,8 @@
+apiVersion: v2
+name: forgejo-mcp
+version: 0.0.0
+description: Forgejo MCP server (Streamable HTTP) for the MCP gateway
+dependencies:
+  - name: app-template
+    version: 5.4.0
+    repository: https://bjw-s-labs.github.io/helm-charts/

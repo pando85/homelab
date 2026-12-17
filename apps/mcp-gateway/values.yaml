@@ -318,6 +318,39 @@ agentgateway-standalone:
             headers:
               content-type: "'application/json'"
               cache-control: "'public, max-age=300'"
+      - name: forgejo-metadata
+        gateways:
+          - default
+        hostnames:
+          - mcp.grigri.cloud
+        matches:
+          - path:
+              exact: /.well-known/oauth-protected-resource/forgejo/mcp
+        policies:
+          directResponse:
+            status: 200
+            body: |-
+              {
+                "resource": "https://mcp.grigri.cloud/forgejo/mcp",
+                "authorization_servers": [
+                  "https://git.grigri.cloud"
+                ],
+                "scopes_supported": [
+                  "openid",
+                  "read:repository",
+                  "write:repository",
+                  "read:issue",
+                  "write:issue",
+                  "read:user"
+                ],
+                "bearer_methods_supported": [
+                  "header"
+                ],
+                "resource_name": "homelab Forgejo MCP"
+              }
+            headers:
+              content-type: "'application/json'"
+              cache-control: "'public, max-age=300'"
 
       # ---------------------------------------------------------------------
       # context7: LIVE. The upstream is authenticated with OUR Context7 API key,
@@ -631,6 +664,53 @@ agentgateway-standalone:
                     port: 8931
                     path: /mcp
               statefulMode: stateful
+
+      # ---------------------------------------------------------------------
+      # forgejo: Option C (per-user Forgejo OAuth2 bearer passthrough).
+      #
+      # The gateway does NOT validate JWTs on this route. Reason: Forgejo
+      # access-token JWTs carry only gnt/tt/exp (no iss/aud/sub — verified in
+      # Forgejo v16.0.7 routers/web/auth/oauth.go newAccessTokenResponse), and
+      # agentgateway JWT validation always requires iss. Forgejo itself
+      # validates signature/grant/expiry/scopes on every API call; forgejo-mcp
+      # (default passthrough mode) requires Authorization on every request
+      # (401 without — measured 2026-12-17) and forwards it to Forgejo.
+      # Fail-closed at the backend.
+      #
+      # Authorization is deliberately NOT stripped here (unlike every other
+      # route): there is no passthrough re-injection without JWT validation,
+      # so the caller's Forgejo-issued bearer must reach the backend intact.
+      # Cookie IS stripped (session cookies are irrelevant to API auth and
+      # must not traverse the edge).
+      #
+      # statefulMode: stateful - required. Measured 2026-12-17: the backend
+      # issues Mcp-Session-Id on initialize and requires it on subsequent
+      # requests (400 "Missing session ID" without), hence stateful like
+      # playwright.
+      # ---------------------------------------------------------------------
+      - name: forgejo
+        gateways:
+          - default
+        matches:
+          - path:
+              pathPrefix: /forgejo/mcp
+        policies:
+          requestHeaderModifier:
+            remove:
+              - Cookie
+        backends:
+          - mcp:
+              targets:
+                - name: forgejo
+                  mcp:
+                    host: forgejo-mcp.forgejo-mcp.svc.cluster.local
+                    port: 3000
+                    path: /mcp
+                  policies:
+                    requestHeaderModifier:
+                      set:
+                        Host: mcp.grigri.cloud
+              statefulMode: stateful
       # ---------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
@@ -836,6 +916,20 @@ backends:
     # Upstream credential: none. Playwright needs no credential. No backendAuth
     # means no per-session credential caching, which is the usual objection to
     # stateful mode - but with nothing to cache, that objection does not apply.
+    credential: none
+
+  forgejo:
+    enabled: true
+    path: /forgejo/mcp
+    # Contract placeholder only: this route does NOT use a Kanidm scope. Real
+    # authorization is the per-user Forgejo grant; the six preferred grant scopes
+    # are advertised in the forgejo-metadata route (owner decision, see
+    # planning/forgejo-mcp-deployment.md).
+    scope: mcp_forgejo
+    resource: https://mcp.grigri.cloud/forgejo/mcp
+    # Upstream credential: per-user Forgejo OAuth2 tokens, no stored credential.
+    # The caller's Forgejo-issued bearer passes through to the backend unchanged;
+    # the backend pod holds no credential. Forgejo validates every API call.
     credential: none
 
 # Session key generation (ESO) - used by templates/session-key-*.yaml
