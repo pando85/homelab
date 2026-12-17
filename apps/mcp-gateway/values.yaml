@@ -693,13 +693,14 @@ kanidm:
     # no `registration_endpoint` in either its RFC 8414 or its OIDC document, so
     # there is no dynamic registration - the client id is fixed (`mcp-gateway`)
     # and the redirect below is matched EXACTLY (`strictRedirectUrl: true`).
-    # Redirects are exact URLs: OpenCode's loopback callback plus the Forkline web
-    # app's MCP OAuth callback (production, staging). No second port, no
-    # device-code or client-credentials grant.
+    # Redirects are exact URLs: OpenCode's loopback callback, the Forkline web
+    # app's MCP OAuth callback (production, staging), and the ChatGPT connector
+    # OAuth callback. No second port, no device-code or client-credentials grant.
     redirectUrls:
       - http://127.0.0.1:15000/callback
       - https://app.forkline.dev/api/v1/mcp/oauth/callback
       - https://app.staging.forkline.dev/api/v1/mcp/oauth/callback
+      - https://chatgpt.com/connector/oauth/z_bkM_wpXXJl
     # OAuth2 refresh-token lifetime in seconds. Kanidm's default is 16 h of non-use:
     # opencode's MCP refresh failed with `invalid_grant` after ~22.7 h idle and forced
     # a browser re-auth. 1 year (31536000) is chosen as a balance: the window slides
