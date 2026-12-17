@@ -124,10 +124,9 @@ def test_disabled_render_is_head_baseline():
                     if c.get("args"):
                         c["args"] = ["cp -L /var/run/secrets/kubernetes.io/serviceaccount/* /sa-token/ && find /sa-token -type d -exec chmod 0755 {} \\; && find /sa-token -type f -exec chmod 0644 {} \\;"]
 
-    # The Envoy Gateway migration added a route, its SecurityPolicy and the OIDC client for it:
-    # none of them exists in the baseline, and none touches the Hermes pod.
-    envoy_additions = {("HTTPRoute", "hermes-internal"), ("SecurityPolicy", "hermes-internal"),
-                       ("KanidmOAuth2Client", "hermes-envoy")}
+    # The Envoy Gateway migration added a route: it does not exist in the baseline and does not
+    # touch the Hermes pod.
+    envoy_additions = {("HTTPRoute", "hermes-internal")}
     disabled_docs = [d for d in disabled_docs
                      if not (isinstance(d, dict) and d.get("kind")
                              and (d["kind"], d["metadata"]["name"]) in envoy_additions)]
@@ -174,8 +173,7 @@ def test_enabled_adds_only_the_helper_pod():
             continue
         assert on_docs_equal(key, off, on), f"pre-existing object {key} changed unexpectedly"
     # The only additions are the helper ConfigMap and Deployment
-    envoy_additions = {("HTTPRoute", "hermes-internal"), ("SecurityPolicy", "hermes-internal"),
-                       ("KanidmOAuth2Client", "hermes-envoy")}
+    envoy_additions = {("HTTPRoute", "hermes-internal")}
     added = sorted(set(_docs(on)) - set(_docs(off)) - envoy_additions)
     assert added == [("ConfigMap", "hermes-mcp-gateway"), ("Deployment", "hermes-mcp-gateway")], added
     print("✓ enabled state: StatefulSet unchanged, only helper ConfigMap+Deployment added")

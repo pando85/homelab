@@ -20,7 +20,7 @@ Parameterize by instance name `N` (e.g., `hermes`, `hermes-2`, `hermes-3`):
 | Controller/Pod | `hermes-N` / `hermes-N-0` |
 | PVC | `hermes-N-data` |
 | Route | `hermes-N.internal.grigri.cloud` (`HTTPRoute` `hermes-N-internal`) |
-| Kanidm OAuth2 Client | `hermes-N` (dashboard login) and `hermes-N-envoy` (gateway `SecurityPolicy`) |
+| Kanidm OAuth2 Client | `hermes-N` (dashboard login, the only login on the route) |
 | Kanidm Group | `hermes-users` (shared across `hermes` to `hermes-4`; `hermes-5` has its own owner-only `hermes-5-users`) |
 | ServiceAccount | `hermes-agent` (in namespace `hermes-N`) |
 | Snapshot Schedule | `hermes-N-zfs-backups` |
@@ -62,11 +62,17 @@ Copy from an existing instance and replace:
 - PVC claim: `hermes-data` → `hermes-N-data`
 - `advancedMounts` keys: `hermes` → `hermes-N`
 
-**Important**: the `SecurityPolicy` (`templates/security-policy.yaml`) and the `hermes-N-envoy`
-client (`templates/kanidm-oauth2-client-envoy.yaml`) keep the scope map group `hermes-users` — all
-instances share the same Kanidm group — but each instance has its own client and its own claim
-value (`access` = `[hermes-N-envoy]`). Recipe:
-[`gateway-api-routes.md`](../conventions/gateway-api-routes.md#authentication).
+**Important**: the dashboard's own OIDC login is the only one. Do not add an Envoy Gateway OIDC
+`SecurityPolicy` to the route: Envoy rewrites the `Cookie` header and the dashboard login then fails
+with `Unknown provider in cookie`
+([details](../troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md)). Access is limited by the
+scope map group of the `hermes-N` client (step 6): Kanidm issues no token to anyone else.
+
+The dashboard serves a few paths without a login, to anyone who can reach the internal gateway: the
+login page and static assets, `/api/health`, `/api/status` (version, gateway and messaging platform
+state, session count), `/api/model/info`, `/api/config/defaults`, `/api/config/schema` and the theme
+and plugin lists. `/api/cron/fire` checks its own JWT. The list is in the image,
+`hermes_cli/dashboard_auth/public_paths.py` and `middleware.py`: look at it again on version bumps.
 
 ### 4. Create `templates/pvc.yaml`
 
@@ -373,7 +379,7 @@ Kanidm, route) still applies; this section adds what is specific.
 
 ```text
 Forkline staging worker --HTTPS 443--> Envoy internal (192.168.193.13)
-   POST https://hermes-5.internal.grigri.cloud/hooks/forkline   (Exact path, POST only, no OIDC)
+   POST https://hermes-5.internal.grigri.cloud/hooks/forkline   (Exact path, POST only, no login)
         |
         v   pod hermes-5 (Kata, prusik)
    receiver :8080   verify Standard Webhooks signature + timestamp, echo the subscription
@@ -456,9 +462,9 @@ private address. The callback URL must be `https` on 443 with an exact host and 
   token exchange be refused.
 
 **5. Chart, receiver, route and DNS.** `apps/hermes-5` (copy it for a new instance and rename). Points
-that bite: the route `forkline-hook` is an Exact `/hooks/forkline` match for `POST`, without OIDC, and
-removes `X-Auth-Request-*` request headers; **both routes carry the annotation
-`external-dns.kubernetes.io/enabled: "true"`** because there is no wildcard DNS for
+that bite: the route `forkline-hook` is an Exact `/hooks/forkline` match for `POST`, goes to the
+receiver instead of the dashboard, and removes `X-Auth-Request-*` request headers; **both routes
+carry the annotation `external-dns.kubernetes.io/enabled: "true"`** because there is no wildcard DNS for
 `*.internal.grigri.cloud` (without it the host does not resolve, from the cluster or the LAN).
 
 **6. Merge order.** (a) Vault entries (step 1), (b) the Forkline operator changes (step 3),
@@ -488,8 +494,8 @@ sign-up); this is expected.
   Nothing else is copied: not `config.yaml`, not `.env`. **The model changes only in Git**: the managed
   config pins `model.default`, `model.provider` and `model.base_url`, so picking another model in the
   dashboard is silently ignored.
-- Dashboard access: `kanidm group add-members hermes-5-users <you>`; until then the dashboard answers
-  403. Then send the bot one message from an allowed Telegram account (step 2).
+- Dashboard access: `kanidm group add-members hermes-5-users <you>`; until then Kanidm
+  refuses the login. Then send the bot one message from an allowed Telegram account (step 2).
 
 **9. Subscription (enable the keeper), once steps 7 and 8 are healthy.** Set
 `app-template.controllers.hermes-5.containers.forkline-keeper.enabled: true` (it also renders the
@@ -738,7 +744,8 @@ What stays exposed:
 | Pod in `CreateContainerConfigError` | A Vault entry is missing or misnamed (`kubectl --context=grigri describe externalsecret -n hermes-5`). |
 | Agent answers 401 from `isidoro.grigri.cloud`, or "model not found" | `auth.json` missing, wrong or root-owned, or the tier does not exist: see "Model provider: Isidoro". |
 | `hermes-5.internal.grigri.cloud` does not resolve | The `external-dns.kubernetes.io/enabled: "true"` annotation is missing on the HTTPRoute (no wildcard DNS). |
-| Dashboard login answers 403 | Your account is not in `hermes-5-users` (step 8). |
+| Kanidm refuses the dashboard login | Your account is not in `hermes-5-users` (step 8). |
+| Dashboard login fails with `Unknown provider in cookie: 'self-hosted\\073state=...` | An Envoy OIDC `SecurityPolicy` is on the route: remove it ([details](../troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md)). |
 
 ### To verify on the first live delivery
 
@@ -773,12 +780,19 @@ can no longer be auto-migrated` for the volume's seeded `config.yaml`; the manag
   prompt contains ids only (never `error_message`). Memory exists on this instance now, but the route
   carries no memory tool and the auto-capture forks are off, so an event cannot write it; that is what
   makes enabling `memory` on `cli`/`telegram` compatible with the worker path.
-- **Only `/hooks/forkline` is unauthenticated.** Everything else on the host stays behind Envoy OIDC.
+- **Only `/hooks/forkline` bypasses the dashboard.** Everything else on the host goes to the dashboard
+  and its own OIDC login, except the public paths listed in "Create `values.yaml`" above.
   No NetworkPolicy, like `hermes` to `hermes-4` (an LLM harness would normally get one, see
   `docs/conventions/deploying-new-apps.md` 2.7, but ingress isolation is off cluster-wide and the
   existing instances have none; revisit for all instances together).
 
 ## Common Pitfalls
+
+### Dashboard Login Fails: `Unknown provider in cookie`
+
+An Envoy Gateway OIDC `SecurityPolicy` is on the dashboard route. **Solution**: remove it, the
+dashboard has its own OIDC login. See
+[Envoy OIDC breaks quoted app cookies](../troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md).
 
 ### ArgoCD Shared Resource Conflicts
 
@@ -804,7 +818,7 @@ Each instance needs its own Kanidm OAuth2 client with a unique issuer URL (`open
 
 - [ ] Kanidm users are members of `hermes-users` (shared, `hermes` to `hermes-4`) or of the instance's own group (`hermes-5-users`)
 - [ ] DNS propagated for `hermes-N.internal.grigri.cloud`
-- [ ] Route and `SecurityPolicy` `Accepted` (`kubectl get httproute,securitypolicy -n hermes-N`)
+- [ ] Route `Accepted` and no `SecurityPolicy` on it (`kubectl --context=grigri get httproute,securitypolicy -n hermes-N`)
 - [ ] Dashboard accessible at `https://hermes-N.internal.grigri.cloud`
 - [ ] OIDC login works (Kanidm OAuth2 client registered)
 - [ ] Inference provider configured: `auth.json` copied and the Isidoro one-shot answers ("Model provider: Isidoro")

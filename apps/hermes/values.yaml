@@ -210,15 +210,15 @@ app-template:
         http:
           port: 9119
   # Envoy Gateway route.
-  # The external-dns annotation publishes the name (the Gateway address). Behind the OIDC SecurityPolicy
-  # (templates/security-policy.yaml); the dashboard keeps its own OIDC login on top, as with nginx.
+  # The external-dns annotation publishes the name (the Gateway address). The dashboard's own OIDC
+  # login is the only one: an Envoy OIDC SecurityPolicy here breaks it
+  # (docs/troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md).
   route:
     dashboard:
       kind: HTTPRoute
       annotations:
         # internal names are published in DNS by external-dns (the Gateway address)
         external-dns.kubernetes.io/enabled: "true"
-      # stable name: the SecurityPolicy targets it
       forceRename: hermes-internal
       hostnames:
         - hermes.internal.grigri.cloud

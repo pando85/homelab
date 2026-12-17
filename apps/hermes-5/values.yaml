@@ -261,15 +261,14 @@ app-template:
         http:
           port: 8080
   route:
-    # Dashboard: behind the OIDC SecurityPolicy (templates/security-policy.yaml); the dashboard keeps
-    # its own OIDC login on top.
+    # Dashboard: its own OIDC login is the only one. An Envoy OIDC SecurityPolicy here breaks it
+    # (docs/troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md).
     dashboard:
       kind: HTTPRoute
       annotations:
         # internal names are published in DNS by external-dns (the Gateway address); there is no
         # wildcard record, and the Forkline delivery worker resolves this name
         external-dns.kubernetes.io/enabled: "true"
-      # stable name: the SecurityPolicy targets it
       forceRename: hermes-5-internal
       hostnames:
         - hermes-5.internal.grigri.cloud
@@ -281,9 +280,8 @@ app-template:
         - backendRefs:
             - identifier: dashboard
               port: 9119
-    # Forkline webhook: the ONE unauthenticated path, no SecurityPolicy (docs/conventions/
-    # gateway-api-routes.md "Skip paths"). Exact path and method; the receiver authenticates every
-    # request with the Standard Webhooks signature.
+    # Forkline webhook: goes to the receiver, not to the dashboard and its login. Exact path and
+    # method; the receiver authenticates every request with the Standard Webhooks signature.
     forkline-hook:
       kind: HTTPRoute
       annotations:

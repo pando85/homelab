@@ -241,6 +241,11 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   authorize on a per-app claim map (`access`).
   See `docs/troubleshooting/envoy-oidc-id-token-cookie-size.md`
 
+- Envoy Gateway OIDC in front of an app with its own login: Envoy rebuilds the `Cookie` header and
+  drops the quotes around values, so Python apps read `\073` instead of `;` (Hermes: `Unknown provider
+  in cookie`). Use one login, not both.
+  See `docs/troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md`
+
 - Armbian kernel 6.12 on Odroid HC4 breaks Cilium UDP BPF masquerading — hold kernel at 6.6 LTS
   (`24.11.1`). See `docs/troubleshooting/armbian-kernel-bpf-masquerade.md`
 
