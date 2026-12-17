@@ -404,9 +404,12 @@ no-scope→full-access fallback, provider defaults, no rerun/resolve-thread API 
   must use the OIDC-discovery fallback.
 - **OAuth2 app registered** (live, via API): name `forgejo-mcp`, public client,
   client_id `ab4f6f5d-2194-4916-8b9b-3e011b8ece31`, redirect URIs
-  `http://localhost:41998/callback` and `http://127.0.0.1:41998/callback`
-  (Claude Code callback port from the upstream user guide; add URIs via
-  user settings → applications if another client needs a different port).
+  `http://localhost:41998/callback`, `http://127.0.0.1:41998/callback`
+  (Claude Code callback port from the upstream user guide) and
+  `https://chatgpt.com/connector/oauth/z_bkM_wpXXJl` (owner's ChatGPT connector,
+  added 2026-12-17). One grant per user+app: all clients should request the SAME
+  scope string, else re-consent is required; an OIDC-only grant falls back to full
+  access.
 - Canonical scope string for clients/metadata:
   `openid read:repository write:repository read:issue write:issue read:user`.
 - Kanidm `mcp_forgejo` scope/group from the B draft reverted — this route does not use
