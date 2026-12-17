@@ -47,11 +47,11 @@ compression:
 telegram:
   reactions: false
   require_mention: true           # in groups only; a private chat always answers
-  extra:
-    dm_topics:
-      - chat_id: ${TELEGRAM_HOME_CHANNEL}  # expands from ExternalSecret env at runtime; never appears in git
-        topics:
-          - name: BLOG
+  # dm_topics (the chat id and the BLOG thread id) is deliberately NOT here. Hermes saves the thread id
+  # it creates into the volume config (/opt/data/config.yaml, platforms.telegram.extra.dm_topics) and
+  # reuses it only if the effective entry carries one; a managed entry shadows that whole list, so the
+  # saved id is never read and every restart creates another BLOG topic.
+  # docs/deployment/hermes-agent.md ("BLOG topic in the volume config").
 
 # Memory is persistent and on, but only where a human types: the webhook route and cron keep the
 # Forkline server alone, so untrusted worker text reaches no memory tool and cannot be carried into a

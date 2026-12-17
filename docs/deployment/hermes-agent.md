@@ -548,12 +548,49 @@ kubectl --context=grigri exec -n hermes-5 hermes-5-0 -- pkill -f "hermes gateway
 skills are lost and must be re-copied. Daily ZFS snapshots of the PVC exist, so restoring from a
 recent snapshot preserves them.
 
-### BLOG topic via env expansion
+### BLOG topic in the volume config
 
-The managed config declares `telegram.extra.dm_topics` with `chat_id: ${TELEGRAM_HOME_CHANNEL}`. The
-value flows Vault `secret/hermes/telegram` → ExternalSecret `hermes-5-hermes-env` → `envFrom` →
-runtime expansion by the Hermes config loader. No PVC or dashboard state; the chat id never appears
-in git. To change the topic list, edit `files/hermes-managed-config.yaml` and commit.
+The Telegram DM topic list lives in the **volume** config (`/opt/data/config.yaml`, under
+`platforms.telegram.extra.dm_topics`), not in the managed config. Shape (`chat_id` is the owner's user
+id, which in a private chat equals it; `thread_id` is the topic Bot API created):
+
+```yaml
+platforms:
+  telegram:
+    extra:
+      dm_topics:
+        - chat_id: <CHAT_ID>
+          topics:
+            - name: BLOG
+              thread_id: <THREAD_ID>
+```
+
+**Why it is not managed.** The Telegram adapter reads its `extra.dm_topics` from the effective config
+and, for a named topic, reuses `thread_id` when the entry has one; otherwise it calls
+`createForumTopic` and saves the new id back into `/opt/data/config.yaml`
+(`_persist_dm_topic_thread_id`). The managed overlay replaces list-valued keys wholesale rather than
+merging into them, so a managed `dm_topics` entry shadows the volume entry and the saved `thread_id`
+is never seen. Declaring the topic in Git therefore recreated it on every start: three `BLOG` topics
+after three boots, each one overwriting the id saved by the last. The managed section now carries a
+comment only, and the volume entry holds the id, so restarts reuse the single topic.
+
+**Changing the topics.** Edit the volume config — the owner-only dashboard (`hermes-5-users`; the file,
+config and environment pages are the owner's) or `kubectl --context=grigri exec -n hermes-5 hermes-5-0
+-c hermes-5 -- $EDITOR /opt/data/config.yaml` — keep `chat_id` equal to `TELEGRAM_HOME_CHANNEL`, drop
+`thread_id` to have Hermes create a fresh topic, then restart the gateway:
+
+```bash
+kubectl --context=grigri exec -n hermes-5 hermes-5-0 -c hermes-5 -- pkill -f "hermes gateway"
+```
+
+Set the file to `0640 hermes:hermes` if you touch it by hand. Removing a stray topic:
+`curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/deleteForumTopic" -d
+chat_id=$TELEGRAM_HOME_CHANNEL -d message_thread_id=<ID>` from inside the pod, so no token is
+entered on a workstation. Keep the newest id and delete the rest.
+
+**Caveat.** `config.yaml` is on the PVC. A PVC recreated from scratch loses the pinned `thread_id` and
+Hermes creates a new topic on the next start (harmless, but it is a new thread); a restore from one of
+the daily ZFS snapshots keeps it.
 
 ### Tool surface and what the dashboard shows
 
