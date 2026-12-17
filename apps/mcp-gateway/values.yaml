@@ -709,7 +709,7 @@ agentgateway-standalone:
                   policies:
                     requestHeaderModifier:
                       set:
-                        Host: forgejo-mcp.forgejo-mcp.svc.cluster.local:3000
+                        Host: forgejo-mcp.forgejo-mcp.svc.cluster.local
               statefulMode: stateful
       # ---------------------------------------------------------------------
 

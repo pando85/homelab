@@ -59,13 +59,13 @@ app-template:
             - 0.0.0.0
             - --http-port
             - "3000"
-            # Measured 2026-12-17: the gateway's MCP hop delivers Host as the
-            # target service DNS name (a target-level Host rewrite to the public
-            # name did NOT take effect — 403 unacceptable Host). Allowlist both
-            # the service name (gateway path, grafana-mcp precedent) and the
-            # public name (exec probes connect directly with that Host).
+            # Measured 2026-12-17 (pod refusal log): the gateway's MCP hop sends
+            # Host: forgejo-mcp.forgejo-mcp.svc.cluster.local — the BARE service
+            # name, no port (autoHostname; a target-level Host set with :3000 did
+            # not take effect). Allowlist that name plus the public name used by
+            # the exec probes, which connect directly.
             - --allowed-hosts
-            - mcp.grigri.cloud,forgejo-mcp.forgejo-mcp.svc.cluster.local:3000
+            - mcp.grigri.cloud,forgejo-mcp.forgejo-mcp.svc.cluster.local
             - --url
             - https://git.grigri.cloud
           # No FORGEJO_ACCESS_TOKEN or any env token. The server runs in
