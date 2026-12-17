@@ -241,6 +241,17 @@ cached sessions and their expiry. The client/server version-mismatch WARN is har
 | `k8s.grigri/kanidmd/idm_admin` | `idm_admin` | Persons, groups, OAuth2 clients (e.g. `kanidm system oauth2 get mcp-gateway -D idm_admin`) |
 | `k8s.grigri/kanidmd/admin` | `admin` | System administration only; cannot read person entries ("No matching entries") |
 
+### Syncing passwords from the cluster
+
+The `kanidm-admin-passwords` Secret (namespace `kanidm`) is the source of truth for these
+credentials. After a password rotation, sync the `pass` entries:
+
+```bash
+scripts/sync-kanidm-admin-passwords.py
+```
+
+Passwords are decoded from base64 and written to `pass` without touching the terminal.
+
 The owner's own web login (`web/idm.grigri.cloud`) and the `fido2/idm.grigri.cloud/*` entries are
 passkey material for the browser; the CLI cannot use them.
 
