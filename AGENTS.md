@@ -144,12 +144,14 @@ Full pitfall index (98 entries grouped by subsystem): `docs/troubleshooting/INDE
 - Never `kubectl config use-context`/`set-context` (rewrites the owner's kubeconfig default): always
   pass `--context`. The shell is zsh: unquoted variables do not word-split, put multi-step kubectl
   helpers in a bash script
+- This checkout is shared by several agent sessions: another one may push your local commits at any time.
+  Commit a live change only when it is safe to roll out right then
 - UniFi AP logs are RAM-only: copy `/var/log/messages*` over `ssh <ap>` before rebooting an AP
   (`docs/troubleshooting/unifi-wifi-client-debugging.md`)
 
 **Subsystem index** (top pitfalls per group — see `docs/troubleshooting/INDEX.md` for full entries):
 
-- **Kubernetes & GitOps** (18): node addition, k3s system-upgrade build-date check/taints, app-template `tpl` evaluation, topology spread constraints, `eviction-hard` replaces k3s defaults, Forgejo runner `valid_volumes` silently drops container-job mounts, CI cap-2 @12Gi OOMs on heavy job pairs — a silent runner is cgroup thrash, not network (`ci-runners-memory-overcommit.md`)
+- **Kubernetes & GitOps** (18): node addition, k3s system-upgrade build-date check/taints, app-template `tpl` evaluation, topology spread constraints, `eviction-hard` replaces k3s defaults, Forgejo runner `valid_volumes` silently drops container-job mounts, CI runner OOMs/evictions: one calypso `rustc` outgrows 12Gi, pod swap only on k8s-amd64-1, rolling a runner kills its job (`ci-runners-memory-overcommit.md`)
 - **ArgoCD** (7): repo-server probe death-spiral, kustomize OCI auth override, Helm-hook mixing and
   hook-only edits that never converge (`docs/troubleshooting/argocd-helm-hook-provisioning.md`)
 - **Monitoring** (10): Grafana sidecar collisions, Vector log loss, Tempo WAL path collision, DiskPressure Loki gaps, DCGM metric renames on gpu-operator bumps (`dcgm-exporter-metric-renames.md`)

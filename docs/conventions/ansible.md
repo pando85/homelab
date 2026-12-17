@@ -16,3 +16,6 @@ Rules for Ansible code in `metal/`.
   overrides as `include_role` params; static `roles:` params lose to the inner role's `include_vars`.
 - **Ubuntu 26.04 nodes** need `ansible_become_exe: /usr/bin/sudo.ws` (sudo-rs rejects the `-H` flag
   Ansible passes) and chrony instead of `ntp`.
+- **`--diff` leaks the admin kubeconfig:** the `k3s` role writes `kubeconfig.yaml` from a `copy` task, so
+  `--diff` prints the cluster-admin private key. Add `--skip-tags kubeconfig` to any `--diff` run of
+  `cluster.yml`.
