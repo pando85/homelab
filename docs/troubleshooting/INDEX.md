@@ -8,15 +8,15 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 
 ## Table of Contents
 
-- [Kubernetes & GitOps](#kubernetes--gitops) (18 entries)
+- [Kubernetes & GitOps](#kubernetes--gitops) (19 entries)
 - [ArgoCD](#argocd) (7 entries)
 - [Monitoring & Observability](#monitoring--observability) (10 entries)
-- [Networking](#networking) (12 entries)
+- [Networking](#networking) (13 entries)
 - [Storage & Backup](#storage--backup) (14 entries)
 - [Ansible & Infrastructure](#ansible--infrastructure) (2 entries)
 - [LLM Infrastructure](#llm-infrastructure) (3 entries)
 - [Desktop & Home](#desktop--home) (18 entries)
-- [Applications](#applications) (15 entries)
+- [Applications](#applications) (17 entries)
 
 ---
 
@@ -115,6 +115,12 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   node taint (`dedicated=ci:NoSchedule`) or its pod stays `FailedScheduling`. `prusik` stays
   `SchedulingDisabled` until the server Plan succeeds — don't uncordon by hand. See
   `docs/troubleshooting/k3s-system-upgrade-build-date-check.md`
+
+- Minimal/distroless images may resolve no external binaries as non-root (uid 65532): `grep`,
+  `head`, `cat` all return "command not found", crashing exec probes. Use bash builtins only
+  (`printf`, `read`, `[[ ]]`, `/dev/tcp`). Test probe commands under the pod's exact security
+  context (`--user`, `--read-only`, `--cap-drop ALL`) before deploying. See
+  `docs/troubleshooting/forgejo-mcp-deployment.md`
 
 ## ArgoCD
 
@@ -296,6 +302,12 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   them before an AP reboot; `cerezo` needs legacy SSH algorithms from `~/.ssh/config`). One change at
   a time, no channel/TX-power change without a scan, verify dBm vs rssi. Prometheus has no AP metrics.
   See `docs/troubleshooting/unifi-wifi-client-debugging.md`
+
+- CiliumNetworkPolicy egress `ipBlock` on a Kubernetes service VIP fails: Cilium DNATs to the
+  backend pod **before** policy evaluation, so the packet's destination is the pod IP on the pod
+  port, not the service VIP on the service port. Select the backend pods directly (namespace + pod
+  label selectors) and allow the pod port. Measured on Envoy Gateway (svc 443 → pod 10443). See
+  `docs/troubleshooting/forgejo-mcp-deployment.md`
 
 ## Storage & Backup
 
@@ -665,3 +677,14 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   DLNA have no manual-IP option: TVs on another VLAN need pfSense mDNS reflection first. Headless
   HA adoption: POST `{"code": <MA long-lived token>}` to the flow's external `auth` step.
   Commissioning record and pass paths: `docs/deployment/home-assistant-voice-multiroom.md`
+
+- agentgateway MCP hop sends `Host` as the bare service DNS name (no port) when re-originating to
+  a backend target. A target-level `requestHeaderModifier` Host rewrite does not override this. The
+  backend's `--allowed-hosts` must include the bare service FQDN
+  (`forgejo-mcp.forgejo-mcp.svc.cluster.local`); measure the actual rejected Host from the backend's
+  refusal log. See `docs/troubleshooting/forgejo-mcp-deployment.md`
+
+- forgejo-mcp (and likely other passthrough MCP servers) validates tokens lazily: `initialize` and
+  `tools/list` answer 200 with any Bearer shape; only Forgejo-bound `tools/call` triggers validation
+  (401 / JSON-RPC `-32004`). Acceptance tests must probe with a backend-bound call, not `initialize`.
+  See `docs/troubleshooting/forgejo-mcp-deployment.md`

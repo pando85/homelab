@@ -151,17 +151,20 @@ Full pitfall index (98 entries grouped by subsystem): `docs/troubleshooting/INDE
 
 **Subsystem index** (top pitfalls per group — see `docs/troubleshooting/INDEX.md` for full entries):
 
-- **Kubernetes & GitOps** (18): node addition, k3s system-upgrade build-date check/taints, app-template `tpl` evaluation, topology spread constraints, `eviction-hard` replaces k3s defaults, Forgejo runner `valid_volumes` silently drops container-job mounts, CI runner OOMs/evictions: one calypso `rustc` outgrows 12Gi, pod swap only on k8s-amd64-1, rolling a runner kills its job (`ci-runners-memory-overcommit.md`)
+- **Kubernetes & GitOps** (19): node addition, k3s system-upgrade build-date check/taints, app-template `tpl` evaluation, topology spread constraints, `eviction-hard` replaces k3s defaults, Forgejo runner `valid_volumes` silently drops container-job mounts, CI runner OOMs/evictions: one calypso `rustc` outgrows 12Gi, pod swap only on k8s-amd64-1, rolling a runner kills its job (`ci-runners-memory-overcommit.md`), minimal/distroless images resolve no binaries as non-root — exec probes must use bash builtins only (`forgejo-mcp-deployment.md`)
 - **ArgoCD** (7): repo-server probe death-spiral, kustomize OCI auth override, Helm-hook mixing and
   hook-only edits that never converge (`docs/troubleshooting/argocd-helm-hook-provisioning.md`)
 - **Monitoring** (10): Grafana sidecar collisions, Vector log loss, Tempo WAL path collision, DiskPressure Loki gaps, DCGM metric renames on gpu-operator bumps (`dcgm-exporter-metric-renames.md`)
-- **Networking** (12): Cilium stale BPF datapath, Armbian kernel BPF breakage, nodelocaldns LRP, pfSense alias change keeps old states (`pfsense-alias-change-keeps-old-states.md`), Envoy listener drain (`envoy-gateway-listener-drain.md`), Envoy debugging (`envoy-gateway-debugging.md`), Office A Wi-Fi IoT flapping: AP logs give the disconnect reasons, mini switch radio dies after power-on (`office-iot-wifi-flapping.md`), UniFi Wi-Fi client debugging runbook (`unifi-wifi-client-debugging.md`)
+- **Networking** (13): Cilium stale BPF datapath, Armbian kernel BPF breakage, nodelocaldns LRP, pfSense alias change keeps old states (`pfsense-alias-change-keeps-old-states.md`), Envoy listener drain (`envoy-gateway-listener-drain.md`), Envoy debugging (`envoy-gateway-debugging.md`), Office A Wi-Fi IoT flapping: AP logs give the disconnect reasons, mini switch radio dies after power-on (`office-iot-wifi-flapping.md`), UniFi Wi-Fi client debugging runbook (`unifi-wifi-client-debugging.md`), CiliumNetworkPolicy egress `ipBlock` on a service VIP fails — Cilium DNATs to the pod before policy eval, select pods + pod port instead (`forgejo-mcp-deployment.md`)
 - **Storage & Backup** (14): prusik RAM-bound latency, ZFS orphan leak, Velero backup chains, CI DinD disk fill, sccache keys hash every `CARGO_*` env var (`sccache-cargo-env-cache-keys.md`)
 - **Ansible & Infra** (2): cross-host facts in scoped runs, Ubuntu 26.04 compat
 - **LLM Infrastructure** (3): Hermes config overwrite, auth failures, persistent CLI tools
 - **Desktop & Home** (18): Home Assistant venv/aiohttp/localtuya, localtuya thermostat `hvac_action` needs `heuristic_action`, UI-storage dashboards edited over the websocket API, PVPC negative prices, Shelly CoIoT push, never disable CoIoT on a Gen1 Shelly (breaks HA setup *and* reboot-loops the device when MQTT is on), renaming an HA entity moves its recorder history (use remove-then-promote), Omnibattery `backup_mode` latch (backup threshold 500 W workaround), Kivi weather needs the weather entity exposed to Assist; AEMET + forecast script tool (`home-assistant-voice-weather.md`), electricity price tool: let the script do the arithmetic and return a spoken summary (`home-assistant-voice-electricity-prices.md`), Kivi follow-up listening needs a reply ending in `?` (HA punctuation heuristic); spoken "Expecting ',' delimiter" = fast-model malformed tool-call JSON, retry (`home-assistant-voice-followup-question-mark.md`)
-- **Applications** (12): Supabase/Zalando bootstrap, GoTrue CORS, Firecrawl nuq schema, Firecrawl
-  egress NP probe-timeout rollback (root cause unknown, aggregate denied counters prove nothing)
+- **Applications** (14): Supabase/Zalando bootstrap, GoTrue CORS, Firecrawl nuq schema, Firecrawl
+  egress NP probe-timeout rollback (root cause unknown, aggregate denied counters prove nothing),
+  agentgateway MCP hop sends bare service Host (no port) — backend `--allowed-hosts` must match
+  (`forgejo-mcp-deployment.md`), MCP servers validate tokens lazily — probe with `tools/call`, not
+  `initialize` (`forgejo-mcp-deployment.md`)
 
 ## Subsystem Docs
 
