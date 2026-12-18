@@ -103,8 +103,9 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   outage: job logs stop mid-compile, tasks fail at identical timestamps, recovery shows
   `log file has been archived`; sccache stats arriving after the failure prove the job stayed
   alive. Identical failure timestamps across runs = runner-level event, not job bugs.
-  Since 2026-12 one calypso `rustc` alone reaches 11.4GiB: k8s-amd64-1 absorbs it with kubelet
-  `LimitedSwap` (swap share follows the memory *request*); prusik must not. See
+  Since 2026-12 one calypso `rustc` alone outgrows 13Gi: k8s-amd64-1 absorbs it with kubelet
+  `LimitedSwap` (swap share follows the memory *request*; keep the RAM limit low, since kubelet
+  evictions ignore free swap); prusik must not. See
   `docs/troubleshooting/ci-runners-memory-overcommit.md`
 
 - k3s system-upgrade Plans stay `Complete=False` (Jobs `DeadlineExceeded`) for two reasons: (1)

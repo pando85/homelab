@@ -151,7 +151,7 @@ Full pitfall index (98 entries grouped by subsystem): `docs/troubleshooting/INDE
 
 **Subsystem index** (top pitfalls per group — see `docs/troubleshooting/INDEX.md` for full entries):
 
-- **Kubernetes & GitOps** (19): node addition, k3s system-upgrade build-date check/taints, app-template `tpl` evaluation, topology spread constraints, `eviction-hard` replaces k3s defaults, Forgejo runner `valid_volumes` silently drops container-job mounts, CI runner OOMs/evictions: one calypso `rustc` outgrows 12Gi, pod swap only on k8s-amd64-1, rolling a runner kills its job (`ci-runners-memory-overcommit.md`), minimal/distroless images resolve no binaries as non-root — exec probes must use bash builtins only (`forgejo-mcp-deployment.md`)
+- **Kubernetes & GitOps** (19): node addition, k3s system-upgrade build-date check/taints, app-template `tpl` evaluation, topology spread constraints, `eviction-hard` replaces k3s defaults, Forgejo runner `valid_volumes` silently drops container-job mounts, CI runner OOMs/evictions: one calypso `rustc` outgrows 13Gi, pod swap only on k8s-amd64-1 (evictions ignore swap: low limit, high request), rolling a runner kills its job (`ci-runners-memory-overcommit.md`), minimal/distroless images resolve no binaries as non-root — exec probes must use bash builtins only (`forgejo-mcp-deployment.md`)
 - **ArgoCD** (7): repo-server probe death-spiral, kustomize OCI auth override, Helm-hook mixing and
   hook-only edits that never converge (`docs/troubleshooting/argocd-helm-hook-provisioning.md`)
 - **Monitoring** (10): Grafana sidecar collisions, Vector log loss, Tempo WAL path collision, DiskPressure Loki gaps, DCGM metric renames on gpu-operator bumps (`dcgm-exporter-metric-renames.md`)

@@ -143,6 +143,21 @@ calypso Validation job already lowers it to 1.
 - Swap does not rule out evictions. The kubelet looks at `memory.available` (<500Mi on k8s-amd64-1) and
   ignores free swap, while the runner mostly starts swapping at its own limit. If evictions continue, set
   `memory.high` below the limit or lower the limit and raise the request.
+- Verify the share on the running container. The pod has `shareProcessNamespace: true`, so
+  `/proc/1/cgroup` is the pause container (`max`/`max`); read the runner process's cgroup instead. On
+  2026-12-18 a 10Gi request gave exactly 5.51GiB (`5915987968`), matching the formula with 14.5GiB
+  node RAM and the 8GiB swapfile:
+
+  ```bash
+  kubectl --context=grigri -n ci-runners exec ci-runner-amd64-0 -c runner -- sh -c \
+    'd=/sys/fs/cgroup$(cut -d: -f3 /proc/$(pgrep -o -f "^forgejo-runner")/cgroup);
+     cat $d/memory.max $d/memory.swap.max $d/memory.peak $d/memory.swap.peak'
+  ```
+
+- An eviction also costs ~5 minutes of runner downtime. The kubelet taints the node with
+  `node.kubernetes.io/memory-pressure`, and the replacement pod stays `Pending` (`FailedScheduling:
+  untolerated taint`) until the taint clears. `low-priority` has `preemptionPolicy: Never`, so it cannot
+  push anything out to get back in.
 - **Never enable it on prusik** while `/swapfile` shares the NVMe with etcd
   (`prusik-etcd-swap-thrash.md`). It would first need swap on another disk, e.g. a partition of the L2ARC
   NVMe.
@@ -169,10 +184,19 @@ kubectl --context=grigri -n ci-runners exec ci-runner-0 -c runner -- sh -c \
 
 Don't use `pgrep -f <pattern>` inside `sh -c` for this: it matches its own shell and always reports busy.
 
+On a busy day the runners are rarely idle at the same moment, and an idle gap lasts seconds to minutes.
+Put each runner's change in its own commit and push it when *that* runner is idle (poll every ~15s, ship
+after two idle checks in a row), so one push never rolls the other runner mid-job. Keep the other runner's
+change uncommitted rather than as a local commit: in this shared checkout another session may push any
+local commit, and `git pull --rebase` refuses with unstaged changes unless given `--autostash`. When the
+owner wants it out now, pushing kills the running jobs; they are safe to re-run.
+
 **Next steps:**
 
-- Read `memory.peak` and `memory.swap.peak` in the amd64 runner's cgroup after a few Validation runs. That
-  gives the real peak and decides whether prusik can ever hold the job.
+- Check the 11Gi/10Gi amd64 settings (live since 2026-12-18 11:52 CET): no more `Evicted` events or pod
+  recreations of `ci-runner-amd64-0`. If evictions continue, set `memory.high` below the limit.
+- Read `memory.peak` and `memory.swap.peak` in the amd64 runner's cgroup (command above) after a few
+  Validation runs. That gives the real peak, which is above 13Gi.
 - Pin Validation to the amd64 runner with its own label (deferred by the owner).
 - Split `calypso_control_plane`: the durable fix.
 
