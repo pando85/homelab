@@ -131,8 +131,8 @@ calypso Validation job already lowers it to 1.
 
 | Runner | RAM limit | Request | Swap |
 |---|---|---|---|
-| k8s-amd64-1 | 12Gi | 8Gi | ~4.4Gi |
-| prusik | 13Gi (was 12Gi) | 4Gi | none |
+| k8s-amd64-1 | 11Gi | 10Gi | ~5.5Gi |
+| prusik | 12Gi | 4Gi | none |
 
 **How pod swap works here:**
 
@@ -147,9 +147,15 @@ calypso Validation job already lowers it to 1.
   (`prusik-etcd-swap-thrash.md`). It would first need swap on another disk, e.g. a partition of the L2ARC
   NVMe.
 
-**prusik at 13Gi is an owner-accepted risk.** The node's lowest `MemAvailable` that week was 2.0GiB with
-the runner at 11.4GiB, so a full runner could leave ~0.4GiB. Go back to 12Gi if the prusik memory alerts
-fire during builds. The `LimitRange` max must match the limit.
+**The first day (2026-12-17 to 12-18) of 12Gi + 8Gi request on amd64 and 13Gi on prusik did not
+work:**
+
+- amd64: the pod was evicted and recreated 11 times in 21h, while the runner used only ~2Gi of its swap.
+  A runner at a 12Gi limit plus ~2-2.8GiB for the OS and other pods leaves the node under the 500Mi
+  eviction threshold. Hence 11Gi of RAM, with a 10Gi request for more swap.
+- prusik: 6 more OOM kills in 20h, the runner flat at the 13Gi limit. The job needs more than 13Gi, so
+  the extra 1Gi only added risk to the node and was reverted to 12Gi. The `LimitRange` max must match
+  the limit.
 
 **Rolling a runner kills its job.** `shutdown_timeout: 3h` has no effect because the pod's grace period is
 30s. Both amd64 rollouts on 2026-12-17 killed one job each, and Forgejo only marks such a job failed ~12

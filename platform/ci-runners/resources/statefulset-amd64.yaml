@@ -58,25 +58,27 @@ spec:
             requests:
               # The request sets the swap share, not just scheduling: the node runs
               # kubelet LimitedSwap (metal/inventory/host_vars/k8s-amd64-1.yml), which
-              # gives (request / 14.5Gi node RAM) x 8Gi swapfile, so 8Gi -> ~4.4Gi swap.
+              # gives (request / 14.5Gi node RAM) x 8Gi swapfile, so 10Gi -> ~5.5Gi swap.
               # It must stay below the limit: request == limit disables swap. 4Gi gave
-              # only ~2.2Gi.
-              memory: "8Gi"
+              # only ~2.2Gi, 8Gi ~4.4Gi (used up to ~2Gi before the node evicted the pod).
+              # Other pods on the node request only ~0.4Gi of its 12.5Gi allocatable.
+              memory: "10Gi"
               # 1 core of weight under contention (was 200m): the node's CPU
               # requests are ~5% allocated, so this costs nothing at admission
               # but stops the runner losing CPU shares to other pods when two
               # Rust jobs compete for the cores.
               cpu: "1"
             limits:
-              # RAM 12Gi + ~4.4Gi swap = ~16.4Gi per job. One calypso rustc
-              # (calypso_control_plane tests) reaches 11.1-11.4GiB, and slow builds are
-              # preferred to killed ones. The owner keeps 12Gi of RAM (2026-12-17).
+              # RAM 11Gi + ~5.5Gi swap = ~16.5Gi per job. One calypso rustc
+              # (calypso_control_plane tests) outgrows 13Gi on prusik, and slow builds
+              # are preferred to killed ones.
               #
-              # Watch for kubelet evictions (memory.available<500Mi): 4 of the 6 runner
-              # losses in the week before swap was enabled. Other pods plus the OS take
-              # ~2-2.8GiB of the 14.5GiB during a build. If they continue, lower this limit
-              # and raise the request (more swap) instead.
-              memory: "12Gi"
+              # 11Gi, not 12Gi: kubelet evicts at memory.available<500Mi and ignores free
+              # swap. Other pods plus the OS take ~2-2.8GiB of the 14.5GiB during a build,
+              # so a runner at 12Gi got the pod evicted 11 times in the 21h after
+              # 2026-12-17, with swap only ~2Gi used. Keep the RAM limit low and get
+              # headroom from the request (more swap) instead.
+              memory: "11Gi"
               # 8 cores = 2 concurrent jobs x CARGO_BUILD_JOBS/-j4. Was 5: over
               # 2026-11-03..10 the runner sat on that limit (peak 5.0 cores, mean
               # 0.92) and was CFS-throttled in 15.6% of periods while the node
