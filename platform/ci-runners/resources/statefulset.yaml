@@ -94,18 +94,18 @@ spec:
               memory: "4Gi"
               cpu: "100m"
             limits:
-              # 13Gi (12Gi until 2026-12-17) because one calypso rustc was OOM-killed at
-              # 11.1-11.4GiB, 8 times in a week. Its real peak is unknown, so this may
-              # not be enough.
+              # 12Gi. 13Gi was tried on 2026-12-17 and did not help: the calypso rustc
+              # was still OOM-killed 6 times in the next 20h with the runner at 13Gi, so
+              # that job needs more than prusik can give. Only the amd64 runner (RAM +
+              # swap) can hold it; do not raise this to chase it.
               #
-              # Owner-accepted risk: the node's lowest MemAvailable that week was 2.0GiB
-              # with the runner at 11.4GiB, so a full 13Gi runner at such a moment leaves
-              # ~0.4GiB. That is below the 1Gi hard eviction threshold and in the range
-              # where reclaim thrashes the root NVMe that etcd and /swapfile share
-              # (docs/troubleshooting/prusik-etcd-swap-thrash.md). Go back to 12Gi if the
-              # prusik memory alerts fire during builds; do not raise it further without
-              # moving workloads off prusik first. The LimitRange max must match.
-              memory: "13Gi"
+              # The node's lowest MemAvailable during builds is ~2.0GiB with the runner
+              # at 11.4GiB. A higher limit leaves less than the 1Gi hard eviction
+              # threshold, and reclaim then thrashes the root NVMe that etcd and
+              # /swapfile share (docs/troubleshooting/prusik-etcd-swap-thrash.md). Do not
+              # raise it without moving workloads off prusik first. The LimitRange max
+              # must match.
+              memory: "12Gi"
               cpu: "14"
           securityContext:
             privileged: true
@@ -113,7 +113,7 @@ spec:
           env:
             - name: DOCKER_HOST
               value: unix:///sock/docker.sock
-            # Caps Rust/make parallelism so peak RSS stays under the 13Gi limit:
+            # Caps Rust/make parallelism so peak RSS stays under the 12Gi limit:
             # cargo defaults to one linker/rustc job per core, so on 14 CPUs a build
             # multiplies per-job RSS by an order of magnitude and hits the cgroup
             # ceiling (or the node) instead of finishing. These are the primary

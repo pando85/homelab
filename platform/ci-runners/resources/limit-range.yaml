@@ -5,7 +5,7 @@ metadata:
 spec:
   limits:
     # Namespace-level backstop for the memory-burst incident: no single container in
-    # ci-runners may exceed 13Gi, whether as a request or a limit. That keeps the
+    # ci-runners may exceed 12Gi, whether as a request or a limit. That keeps the
     # ceiling where the runner's own limit already sits (see
     # resources/statefulset.yaml) and makes any future pod that asks for more a hard
     # admission error rather than a node-wide reclaim storm on prusik's root NVMe,
@@ -22,4 +22,4 @@ spec:
       default:
         memory: 2Gi
       max:
-        memory: 13Gi
+        memory: 12Gi
