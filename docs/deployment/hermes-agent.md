@@ -323,7 +323,8 @@ and send the bot a message that needs a tool: only the answer arrives, no tool p
 `cron_mode: approve` on top (the others keep `deny`); containment of worker text there is the toolset
 pin, not the approval prompt — `security.*`, `skills.disabled` and `skills.guard_agent_created: false`, `curator.enabled: true`, the
 memory and background-review settings (an instance that reads untrusted text, such as `hermes-5`, switches
-them off, see below), `model`/provider (previous section) and the browser, terminal and MCP sections.
+them off, see below), `model`/provider (previous section), the browser, terminal and MCP sections, and
+cron scheduling (`cron.allow_agent_scheduling: true` on `hermes-5`, see below).
 
 ### Configure Telegram
 
@@ -652,13 +653,20 @@ the route secret and the OIDC client secret. The machine tools are granted per e
 two the owner types into — so the paths a worker reaches still get nothing of that kind:
 
 - `platform_toolsets` pins `cli` (the dashboard chat) and `telegram` to
-  `[forkline, homelab-grafana, file, terminal, memory]`, and `webhook` and `cron` to `[forkline]`. A pin
-  is an allowlist, so the worker-carrying paths get no shell, no files and no memory: what a worker says
-  cannot be written down and read back into a later run. Resolved, they hold no native tool beyond the
-  harmless `clarify`.
+  `[forkline, homelab-grafana, homelab-forgejo, file, terminal, memory, cronjob]`, `cron` to
+  `[forkline, cronjob]`, and `webhook` to `[forkline]`. A pin is an allowlist, so the worker-carrying
+  paths get no shell, no files and no memory: what a worker says cannot be written down and read back
+  into a later run. The route holds no native tool beyond the harmless `clarify`; cron holds only
+  `cronjob`.
 - `agent.disabled_toolsets` (subtracted last, for every platform) keeps web, search, browser, code
-  execution, skills management, delegation, session search, vision, cron tools and the rest off
-  everywhere, including on the two paths that now do have files and a shell.
+  execution, skills management, delegation, session search, vision and the rest off everywhere,
+  including on the two paths that now do have files and a shell.
+- **Cron scheduling is on (owner decision 2026-12-19).** `cron.allow_agent_scheduling: true` drops
+  Hermes' built-in policy denial of the `cronjob` toolset for cron-spawned runs (the "cron-librarian"
+  pattern), and `cronjob` joins the `cli`/`telegram`/`cron` pins and leaves `disabled_toolsets` — the
+  gate alone is a no-op while the denylist or the allowlists block it. The owner can schedule from chat,
+  and a cron run can manage the cron table. The webhook route stays Forkline-only, so worker text on the
+  route cannot schedule jobs; cron still gets no shell, files or memory.
 
 **Two details of how Hermes resolves that cost time.**
 

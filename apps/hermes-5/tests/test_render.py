@@ -133,9 +133,11 @@ class RenderTest(unittest.TestCase):
         cfg = yaml.safe_load(self.docs[("ConfigMap", "hermes-5-managed")]["data"]["config.yaml"])
         self.assertEqual(sorted(cfg["mcp_servers"]), ["forkline", "homelab-forgejo", "homelab-grafana"])
         route = cfg["platforms"]["webhook"]["extra"]["routes"]["forkline"]
-        # the route carries the Forkline server only: no terminal, files, web and no memory
+        # the route carries the Forkline server only: no terminal, files, web, no memory, no scheduling
         self.assertEqual(route["toolsets"], ["forkline"])
-        self.assertEqual(cfg["platform_toolsets"]["cron"], ["forkline"])
+        # cron may manage the cron table (owner decision 2026-12-19) but still no machine tools
+        self.assertEqual(cfg["platform_toolsets"]["cron"], ["forkline", "cronjob"])
+        self.assertIs(cfg["cron"]["allow_agent_scheduling"], True)
         # output preferences are the owner's, and nothing persists worker text on its own
         self.assertEqual(cfg["display"]["tool_progress"], "off")
         self.assertIs(cfg["streaming"]["enabled"], True)
@@ -146,7 +148,7 @@ class RenderTest(unittest.TestCase):
         self.assertEqual((cfg["memory"]["memory_enabled"], cfg["memory"]["nudge_interval"]), (True, 10))
         self.assertEqual(cfg["skills"]["creation_nudge_interval"], 0)
         self.assertEqual(cfg["agent"]["max_turns"], 200)
-        human = ["forkline", "homelab-grafana", "homelab-forgejo", "file", "terminal", "memory"]
+        human = ["forkline", "homelab-grafana", "homelab-forgejo", "file", "terminal", "memory", "cronjob"]
         self.assertEqual(cfg["platform_toolsets"]["telegram"], human)
         self.assertEqual(cfg["platform_toolsets"]["cli"], human)
         # the machine tools reach the human paths through the platform pins, not by being
@@ -156,6 +158,9 @@ class RenderTest(unittest.TestCase):
             self.assertIn(dangerous, disabled)
         for machine in ("terminal", "file", "memory", "coding", "debugging"):
             self.assertNotIn(machine, disabled)
+        # cron scheduling is granted via the gate + pins, not a global enable: it must stay out of the
+        # denylist or it would override both (owner decision 2026-12-19)
+        self.assertNotIn("cronjob", disabled)
         self.assertEqual(cfg["platforms"]["webhook"]["extra"]["host"], "127.0.0.1")
         self.assertNotIn("whsec_", self.docs[("ConfigMap", "hermes-5-managed")]["data"]["config.yaml"])
 

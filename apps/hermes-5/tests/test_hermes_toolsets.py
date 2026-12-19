@@ -2,9 +2,10 @@
 """The managed config pins each Hermes entry point to exactly the tools that entry point may have.
 
 The owner drives Telegram and the dashboard chat, so those two get the machine tools (files, shell,
-memory). Untrusted worker text arrives through the webhook route and cron, so those keep the Forkline
-MCP server alone: no shell, no files, no memory that could carry an injected instruction into a later
-run. No entry point gets code execution, a browser or the web.
+memory) and cron scheduling. Untrusted worker text arrives through the webhook route and cron: the
+route keeps the Forkline MCP server alone, and cron gets Forkline plus the cronjob tool (owner decision
+2026-12-19), but neither gets shell, files or memory that could carry an injected instruction into a
+later run. No entry point gets code execution, a browser or the web.
 
 Runs the pinned Hermes release's own code (``hermes_source.locate``: shallow clone and virtualenv
 cached under ``~/.cache/homelab-hermes``) in a subprocess against the chart's managed config and
@@ -45,6 +46,9 @@ WORKER_ENTRY_POINTS = ("webhook", "cron", "route")
 HARMLESS_NATIVE_TOOLS = {"todo", "clarify"}
 # the tool_search bridge: how the TUI gateway reaches whatever its pin allows
 BRIDGE_TOOLS = {"tool_search", "tool_describe", "tool_call"}
+# cron scheduling: granted to the human entry points and to cron-spawned runs (owner decision
+# 2026-12-19), never to the webhook route. Not a machine tool: it cannot read or write the pod.
+SCHEDULING_TOOLS = {"cronjob"}
 
 PROBE = r"""
 import json, os, sys
@@ -174,26 +178,33 @@ class ToolsetTest(unittest.TestCase):
             self.assertTrue({"terminal", "read_file", "web_search"} <= names, (platform, sorted(names)))
         self.assertIn("memory", self.control["cli"]["tools"])
 
-    def test_human_entry_points_get_the_mcp_servers_and_the_machine_tools(self):
+    def test_human_entry_points_get_the_mcp_servers_machine_tools_and_scheduling(self):
         for entry in HUMAN_ENTRY_POINTS:
-            self.assertEqual(set(self.managed[entry]["toolsets"]), MCP | MACHINE, entry)
+            self.assertEqual(set(self.managed[entry]["toolsets"]), MCP | MACHINE | SCHEDULING_TOOLS, entry)
 
-    def test_worker_entry_points_get_the_forkline_server_only(self):
-        """Webhook and cron carry untrusted worker text: no shell, no files, no memory."""
-        for entry in WORKER_ENTRY_POINTS:
+    def test_route_entry_points_get_the_forkline_server_only(self):
+        """The webhook route carries untrusted worker text: Forkline alone, no machine tools, no scheduling."""
+        for entry in ("webhook", "route"):
             self.assertEqual(set(self.managed[entry]["toolsets"]), {"forkline"}, entry)
-        for entry in WORKER_ENTRY_POINTS:
             self.assertLessEqual(set(self.managed[entry]["tools"]), HARMLESS_NATIVE_TOOLS, entry)
+
+    def test_cron_gets_forkline_and_scheduling_but_no_machine_tools(self):
+        """Cron-spawned runs may manage the cron table (cron-librarian) but get no shell, files or memory."""
+        cron = self.managed["cron"]
+        self.assertEqual(set(cron["toolsets"]), {"forkline"} | SCHEDULING_TOOLS)
+        self.assertIn("cronjob", cron["tools"])
+        self.assertFalse(set(cron["tools"]) & MACHINE_TOOLS)
+        self.assertLessEqual(set(cron["tools"]), HARMLESS_NATIVE_TOOLS | SCHEDULING_TOOLS)
 
     def test_dashboard_chat_built_by_tui_gateway_gets_the_cli_pin(self):
         """The TUI gateway ignores agent.disabled_toolsets: the `cli` pin is the only control there."""
         tui = self.managed["tui"]
         self.assertIsNotNone(tui["toolsets"], "tui_gateway fell back to every toolset")
-        self.assertEqual(set(tui["toolsets"]), MCP | MACHINE | {"project"})
-        # the tool_search bridge reaches exactly the machine tools and nothing else (no web, no
-        # code execution, no skills, no delegation: those stay individually disabled)
-        self.assertEqual(set(tui["catalog"]), TUI_MACHINE_CATALOG)
-        self.assertLessEqual(set(tui["tools"]), MACHINE_TOOLS | BRIDGE_TOOLS)
+        self.assertEqual(set(tui["toolsets"]), MCP | MACHINE | SCHEDULING_TOOLS | {"project"})
+        # the tool_search bridge reaches exactly the machine tools, cron scheduling and nothing else
+        # (no web, no code execution, no skills, no delegation: those stay individually disabled)
+        self.assertEqual(set(tui["catalog"]), TUI_MACHINE_CATALOG | SCHEDULING_TOOLS)
+        self.assertLessEqual(set(tui["tools"]), MACHINE_TOOLS | BRIDGE_TOOLS | SCHEDULING_TOOLS)
 
     def test_disabled_toolsets_keeps_the_composites_that_would_undore_the_pin(self):
         """coding/debugging contain every file, terminal and memory tool; the agent subtracts
@@ -202,8 +213,11 @@ class ToolsetTest(unittest.TestCase):
         self.assertFalse(disabled & (MACHINE | {"coding", "debugging"}), sorted(disabled))
         # everything else the Foreman must not reach stays off
         for still_off in ("web", "search", "browser", "code_execution", "skills", "delegation",
-                          "session_search", "computer_use", "cronjob", "vision", "project"):
+                          "session_search", "computer_use", "vision", "project"):
             self.assertIn(still_off, disabled, still_off)
+        # cronjob left the denylist by owner decision 2026-12-19: the cron gate and the cli/telegram/cron
+        # pins grant it instead. Keeping it here would override both and make them a no-op.
+        self.assertNotIn("cronjob", disabled)
 
     def test_file_terminal_memory_tools_reach_the_human_entry_points(self):
         for entry in HUMAN_ENTRY_POINTS:
@@ -211,10 +225,10 @@ class ToolsetTest(unittest.TestCase):
                             (entry, sorted(set(self.managed[entry]["tools"]))))
 
     def test_nothing_the_owner_did_not_ask_for_is_enabled(self):
-        """The machine tools are the only addition over the previous surface."""
+        """The machine tools and cron scheduling are the only addition over the previous surface."""
         for entry in HUMAN_ENTRY_POINTS:
             extra = set(self.managed[entry]["tools"]) - MACHINE_TOOLS - BRIDGE_TOOLS
-            self.assertLessEqual(extra, HARMLESS_NATIVE_TOOLS, (entry, sorted(extra)))
+            self.assertLessEqual(extra, HARMLESS_NATIVE_TOOLS | SCHEDULING_TOOLS, (entry, sorted(extra)))
 
     def test_memory_settings_mirror_hermes_0(self):
         prefs = self.managed["prefs"]
@@ -243,12 +257,16 @@ class ToolsetTest(unittest.TestCase):
     def test_the_route_override_is_what_the_adapter_returns(self):
         self.assertEqual(self.managed["route"]["override"], ["forkline"])
 
-    def test_worker_entry_points_have_no_native_tool_at_all(self):
+    def test_worker_entry_points_have_no_machine_tool(self):
         for entry in WORKER_ENTRY_POINTS:
-            self.assertLessEqual(set(self.managed[entry]["tools"]), HARMLESS_NATIVE_TOOLS, entry)
             self.assertFalse(set(self.managed[entry]["tools"]) & MACHINE_TOOLS, entry)
+        # the route stays Forkline-only with no native tool beyond the harmless ones; cron may schedule
+        for entry in ("webhook", "route"):
+            self.assertLessEqual(set(self.managed[entry]["tools"]), HARMLESS_NATIVE_TOOLS, entry)
+        self.assertLessEqual(set(self.managed["cron"]["tools"]), HARMLESS_NATIVE_TOOLS | SCHEDULING_TOOLS)
         # platforms that are not pinned fall under agent.disabled_toolsets alone. Neither is enabled by
-        # this chart; they are checked because removing file/terminal from that list widens them.
+        # this chart; they are checked because removing file/terminal (and now cronjob) from that list
+        # widens them.
         for entry in ("api_server", "discord"):
             tools = set(self.managed[entry]["tools"])
             self.assertFalse(tools & {"web_search", "web_extract", "execute_code", "skill_manage",
@@ -260,11 +278,16 @@ class ToolsetTest(unittest.TestCase):
             self.assertNotIn("memory", self.managed[entry]["tools"], entry)
         for entry in HUMAN_ENTRY_POINTS:
             self.assertIn("memory", self.managed[entry]["tools"], entry)
-        # skill management, cron and delegation are off everywhere, including the human entry points
+        # skill management, delegation and messaging stay off everywhere, including the human entry points
         for entry in HUMAN_ENTRY_POINTS + WORKER_ENTRY_POINTS + ("api_server", "discord"):
             tools = set(self.managed[entry]["tools"])
-            self.assertFalse(tools & {"skill_manage", "cronjob", "delegate_task", "send_message"},
+            self.assertFalse(tools & {"skill_manage", "delegate_task", "send_message"},
                              (entry, sorted(tools)))
+        # scheduling reaches the human entry points and cron-spawned runs, never the webhook route
+        for entry in HUMAN_ENTRY_POINTS + ("cron",):
+            self.assertIn("cronjob", self.managed[entry]["tools"], entry)
+        for entry in ("webhook", "route"):
+            self.assertNotIn("cronjob", self.managed[entry]["tools"], entry)
 
     def test_a_missing_auth_json_does_not_stop_the_agent(self):
         """Fresh instance: the provider resolves (model advanced on Isidoro) with no key."""
