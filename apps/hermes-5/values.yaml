@@ -347,9 +347,9 @@ app-template:
             - path: /opt/data
           hermes-5:
             - path: /opt/data
+          # /opt/data only: the /forkline-routing source is mounted from the forkline-files ConfigMap
+          # below. Mounting it here as well duplicates the mountPath and invalidates the StatefulSet.
           install-foreman-routing:
-            - path: /forkline-routing
-              readOnly: true
             - path: /opt/data
           mcp-gateway-token-refresher:
             - path: /opt/data
