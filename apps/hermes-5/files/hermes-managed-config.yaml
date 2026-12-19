@@ -83,6 +83,20 @@ plugins:
   enabled:
     - foreman-routing
 
+# Command approvals off, owner decision 2026-12-19: match hermes–hermes-4 (their volume configs all
+# carry this block; mode false and "off" both resolve to off). Hermes' default `smart` asked the
+# owner to approve terminal commands on the owner-driven paths (Telegram, dashboard chat).
+# Containment of untrusted worker text is the toolset pin below (webhook/cron: Forkline only, no
+# shell or files), not the approval prompt; the residual risk is injection reaching the owner-driven
+# paths, the same posture as the other instances. cron_mode: approve also pre-approves commands in
+# cron runs (owner request; the others keep deny). Pinned here so the agent cannot change it.
+approvals:
+  mode: "off"
+  timeout: 60
+  cron_mode: approve
+  mcp_reload_confirm: false
+  destructive_slash_confirm: false
+
 mcp_servers:
   # Forkline staging, direct, with a personal access token (secret/hermes-5/forkline-token).
   forkline:

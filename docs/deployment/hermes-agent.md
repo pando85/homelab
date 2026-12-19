@@ -318,8 +318,10 @@ done
 and send the bot a message that needs a tool: only the answer arrives, no tool progress lines.
 
 **Deliberately not part of the standard** (keys the others carry that an instance must decide on itself):
-`approvals.*` set to auto-approve and the confirmation prompts switched off (weaker safety prompts),
-`security.*`, `skills.disabled` and `skills.guard_agent_created: false`, `curator.enabled: true`, the
+`approvals.*` set to auto-approve and the confirmation prompts switched off (weaker safety prompts) —
+`hermes-5` adopted this by owner decision on 2026-12-19, pinned in its managed config, with
+`cron_mode: approve` on top (the others keep `deny`); containment of worker text there is the toolset
+pin, not the approval prompt — `security.*`, `skills.disabled` and `skills.guard_agent_created: false`, `curator.enabled: true`, the
 memory and background-review settings (an instance that reads untrusted text, such as `hermes-5`, switches
 them off, see below), `model`/provider (previous section) and the browser, terminal and MCP sections.
 
