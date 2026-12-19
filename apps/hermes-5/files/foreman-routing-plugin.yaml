@@ -1,0 +1,6 @@
+name: foreman-routing
+version: "0.1.0"
+description: "Per-workflow Telegram reply routing for the Forkline Foreman: captures the originating chat/topic on start_task, blocks unrouted background continuations, and enriches webhook events with the saved destination. Workers get no messaging tool."
+hooks:
+  - pre_tool_call
+  - post_tool_call
