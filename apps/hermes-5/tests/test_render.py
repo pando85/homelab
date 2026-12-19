@@ -149,6 +149,30 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(cfg["platforms"]["webhook"]["extra"]["host"], "127.0.0.1")
         self.assertNotIn("whsec_", self.docs[("ConfigMap", "hermes-5-managed")]["data"]["config.yaml"])
 
+    def test_foreman_routing_is_wired_end_to_end(self):
+        cfg = yaml.safe_load(self.docs[("ConfigMap", "hermes-5-managed")]["data"]["config.yaml"])
+        # the plugin is enabled and the route resolves destinations through it
+        self.assertEqual(cfg["plugins"]["enabled"], ["foreman-routing"])
+        route = cfg["platforms"]["webhook"]["extra"]["routes"]["forkline"]
+        self.assertEqual(route["script"], "forkline_route.py")
+        self.assertEqual(route["deliver"], "telegram")
+        self.assertEqual(route["deliver_extra"],
+                         {"chat_id": "{delivery_chat_id}", "thread_id": "{delivery_thread_id}"})
+        # the plugin and the route script ship in the forkline ConfigMap
+        data = self.docs[("ConfigMap", "hermes-5-forkline")]["data"]
+        for key in ("forkline_route.py", "foreman_routing.py", "foreman-routing-plugin.yaml"):
+            self.assertIn(key, data)
+        # installed onto the PVC before the agent starts; agent cannot rewrite its own plugin
+        init = {c["name"]: c for c in self.pod["initContainers"]}
+        installer = init["install-foreman-routing"]
+        mounts = {m["mountPath"]: m for m in installer["volumeMounts"]}
+        self.assertTrue(mounts["/forkline-routing"]["readOnly"])
+        self.assertIn("/opt/data", mounts)
+        self.assertEqual(installer["securityContext"]["runAsUser"], 0)
+        # no messaging toolset anywhere: delivery stays with the webhook adapter
+        for platform, toolsets in cfg["platform_toolsets"].items():
+            self.assertNotIn("messaging", toolsets, platform)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -399,12 +399,14 @@ What is where:
 | Skills (forkline-foreman, forkline-blog) | `/opt/data/skills/<name>/SKILL.md` on the PVC; not in git (see "Pod-resident skills" below) |
 | Working clone for the blog workflow | `/opt/data/repos/forkline-ops` on the PVC, over SSH with the `hermes-agent` deploy key (see "Repo access from the pod" below) |
 | Receiver | `apps/hermes-5/files/receiver.py` (stdlib Python, sidecar), tests `apps/hermes-5/tests/test_receiver.py` |
+| Per-workflow reply routing | plugin `apps/hermes-5/files/foreman_routing.py` + route script `files/forkline_route.py`, installed on the PVC by the `install-foreman-routing` init container; tests `tests/test_foreman_routing.py`. On a human Telegram turn that starts a workflow (`start_task` with `correlation_id: h5-*`) the plugin records the chat/topic in `/opt/data/foreman-routing.db`; background continuations of a recorded workflow are allowed, unrecorded ones are blocked. The webhook route script looks the destination up by correlation_id and fills `deliver_extra` (`chat_id`/`thread_id`), so a completion lands in the topic the work started in; unknown origins fall back to the Telegram home channel, never a guessed topic. The database and the plugin code stay on the PVC; nothing is committed |
 | Subscription keeper | `apps/hermes-5/files/keeper.py`, enabled in `values.yaml` since the second PR (step 9) |
 | Grafana MCP | same pattern as `apps/hermes`: Kanidm service account `hermes-5-mcp` (token Secret `hermes-5-mcp-token`), `files/mcp_gateway_token.py` (byte-identical copy, guarded by `tests/test_render.py`) as init container + refresher sidecar, member of `mcp-gateway-agents` in `apps/mcp-gateway/values.yaml` |
 | Secrets | ExternalSecrets (`templates/external-secrets.yaml`); the Isidoro key is not one of them (`auth.json`, step 8) |
 | Dashboard group | `hermes-5-users` (`templates/kanidm-group.yaml`), owner only |
 
-Tests: `python3 apps/hermes-5/tests/test_receiver.py`, `test_render.py` and `test_hermes_toolsets.py`.
+Tests: `python3 apps/hermes-5/tests/test_receiver.py`, `test_render.py`, `test_foreman_routing.py` and
+`test_hermes_toolsets.py`.
 The Hermes ones run the pinned Hermes release's real code: the first run clones it (shallow) and builds
 a small virtualenv under `~/.cache/homelab-hermes/<tag>`; offline, set `HERMES_SRC` (a checkout) and
 `HERMES_PYTHON` (an interpreter with `aiohttp`, `PyYAML`, `requests`, `httpx`), otherwise they skip
