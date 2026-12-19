@@ -44,6 +44,17 @@ session_reset:
 compression:
   idle_compact_after_seconds: 1800
   hygiene_hard_message_limit: 400
+  # Hard token ceiling for autocompaction (owner decision 2026-12-19): the ratio-based
+  # default (0.5 of the model window) let Foreman sessions grow past what the prompt
+  # cache covers between compactions. 240k bounds both the uncached prefix cost and
+  # the rewrite-on-compact cache invalidation.
+  threshold_tokens: 240000
+prompt_caching:
+  # Foreman watch jobs tick every 10 min and webhook events arrive sporadically; the
+  # 5m default expires between ticks so multi-call runs re-read the prefix cold.
+  # 1h keeps the session prefix cached across ticks (routes that don't support the
+  # 1h tier clamp back to 5m in Hermes, so this is safe on any backend).
+  cache_ttl: 1h
 telegram:
   reactions: false
   require_mention: true           # in groups only; a private chat always answers
