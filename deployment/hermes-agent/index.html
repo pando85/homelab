@@ -1,0 +1,6132 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+      
+        <link rel="prev" href="../cilium-bgp-control-plane/">
+      
+      
+        <link rel="next" href="../home-assistant-voice-multiroom/">
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.5.3, mkdocs-material-9.5.17">
+    
+    
+      
+        <title>Deploy a New Hermes Agent Instance - Pando85's Homelab</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.bcfcd587.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="black" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#deploy-a-new-hermes-agent-instance" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Pando85&#39;s Homelab" class="md-header__button md-logo" aria-label="Pando85's Homelab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54Z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3V6m0 5h18v2H3v-2m0 5h18v2H3v-2Z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Pando85's Homelab
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Deploy a New Hermes Agent Instance
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+    
+    
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11h12Z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Share" aria-label="Share" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7 0-.24-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91 1.61 0 2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08Z"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/pando85/homelab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.5.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2023 Fonticons, Inc.--><path d="M439.55 236.05 244 40.45a28.87 28.87 0 0 0-40.81 0l-40.66 40.63 51.52 51.52c27.06-9.14 52.68 16.77 43.39 43.68l49.66 49.66c34.23-11.8 61.18 31 35.47 56.69-26.49 26.49-70.21-2.87-56-37.34L240.22 199v121.85c25.3 12.54 22.26 41.85 9.08 55a34.34 34.34 0 0 1-48.55 0c-17.57-17.6-11.07-46.91 11.25-56v-123c-20.8-8.51-24.6-30.74-18.64-45L142.57 101 8.45 235.14a28.86 28.86 0 0 0 0 40.81l195.61 195.6a28.86 28.86 0 0 0 40.8 0l194.69-194.69a28.86 28.86 0 0 0 0-40.81z"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Pando85&#39;s Homelab" class="md-nav__button md-logo" aria-label="Pando85's Homelab" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54Z"/></svg>
+
+    </a>
+    Pando85's Homelab
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/pando85/homelab" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.5.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2023 Fonticons, Inc.--><path d="M439.55 236.05 244 40.45a28.87 28.87 0 0 0-40.81 0l-40.66 40.63 51.52 51.52c27.06-9.14 52.68 16.77 43.39 43.68l49.66 49.66c34.23-11.8 61.18 31 35.47 56.69-26.49 26.49-70.21-2.87-56-37.34L240.22 199v121.85c25.3 12.54 22.26 41.85 9.08 55a34.34 34.34 0 0 1-48.55 0c-17.57-17.6-11.07-46.91 11.25-56v-123c-20.8-8.51-24.6-30.74-18.64-45L142.57 101 8.45 235.14a28.86 28.86 0 0 0 0 40.81l195.61 195.6a28.86 28.86 0 0 0 40.8 0l194.69-194.69a28.86 28.86 0 0 0 0-40.81z"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    Network
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            Network
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../network/configuration/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Configuration
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../network/ingress/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Ingress
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../network/pfsense/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    pfSense: cluster-relevant configuration
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../network/webos-voice-satellite/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    webOS voice satellite network requirement
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    Deployment
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            Deployment
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../battery-optimizer/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    battery-optimizer
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cilium-bgp-control-plane/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Cilium BGP Control Plane
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  <span class="md-ellipsis">
+    Deploy a New Hermes Agent Instance
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  <span class="md-ellipsis">
+    Deploy a New Hermes Agent Instance
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#when-to-create-a-new-instance" class="md-nav__link">
+    <span class="md-ellipsis">
+      When to Create a New Instance
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#naming-convention" class="md-nav__link">
+    <span class="md-ellipsis">
+      Naming Convention
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#step-by-step-deployment" class="md-nav__link">
+    <span class="md-ellipsis">
+      Step-by-Step Deployment
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Step-by-Step Deployment">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-create-the-chart-directory" class="md-nav__link">
+    <span class="md-ellipsis">
+      1. Create the Chart Directory
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-create-chartyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      2. Create Chart.yaml
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-create-valuesyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      3. Create values.yaml
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-create-templatespvcyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. Create templates/pvc.yaml
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-create-templatessnapshotsyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      5. Create templates/snapshots.yaml
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-create-templateskanidm-oauth2-clientyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      6. Create templates/kanidm-oauth2-client.yaml
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-create-templatesrbacyaml-optional" class="md-nav__link">
+    <span class="md-ellipsis">
+      7. Create templates/rbac.yaml (Optional)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-validate-and-deploy" class="md-nav__link">
+    <span class="md-ellipsis">
+      8. Validate and Deploy
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#post-deployment-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      Post-Deployment Configuration
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Post-Deployment Configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#configuration-files-on-pvc" class="md-nav__link">
+    <span class="md-ellipsis">
+      Configuration Files (on PVC)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#copy-configuration-from-existing-instance" class="md-nav__link">
+    <span class="md-ellipsis">
+      Copy Configuration from Existing Instance
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#model-provider-isidoro" class="md-nav__link">
+    <span class="md-ellipsis">
+      Model provider: Isidoro
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#preferred-output-and-display-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      Preferred output and display settings
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configure-telegram" class="md-nav__link">
+    <span class="md-ellipsis">
+      Configure Telegram
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#restart-gateway" class="md-nav__link">
+    <span class="md-ellipsis">
+      Restart Gateway
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#verify-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      Verify Configuration
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#forkline-external-foreman-hermes-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      Forkline external Foreman (hermes-5)
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Forkline external Foreman (hermes-5)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#runbook-for-a-new-instance-in-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      Runbook for a new instance, in order
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pod-resident-skills" class="md-nav__link">
+    <span class="md-ellipsis">
+      Pod-resident skills
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#repo-access-from-the-pod" class="md-nav__link">
+    <span class="md-ellipsis">
+      Repo access from the pod
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#blog-topic-in-the-volume-config" class="md-nav__link">
+    <span class="md-ellipsis">
+      BLOG topic in the volume config
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tool-surface-and-what-the-dashboard-shows" class="md-nav__link">
+    <span class="md-ellipsis">
+      Tool surface and what the dashboard shows
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#known-limits-not-changed-now" class="md-nav__link">
+    <span class="md-ellipsis">
+      Known limits (not changed now)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      Troubleshooting
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#to-verify-on-the-first-live-delivery" class="md-nav__link">
+    <span class="md-ellipsis">
+      To verify on the first live delivery
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design notes
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-pitfalls" class="md-nav__link">
+    <span class="md-ellipsis">
+      Common Pitfalls
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Common Pitfalls">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dashboard-login-fails-unknown-provider-in-cookie" class="md-nav__link">
+    <span class="md-ellipsis">
+      Dashboard Login Fails: Unknown provider in cookie
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#argocd-shared-resource-conflicts" class="md-nav__link">
+    <span class="md-ellipsis">
+      ArgoCD Shared Resource Conflicts
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dashboard-refuses-to-bind-no-auth-provider" class="md-nav__link">
+    <span class="md-ellipsis">
+      Dashboard Refuses to Bind (No Auth Provider)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kanidm-rejects-redirect-uri" class="md-nav__link">
+    <span class="md-ellipsis">
+      Kanidm Rejects Redirect URI
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#telegram-bot-not-responding" class="md-nav__link">
+    <span class="md-ellipsis">
+      Telegram Bot Not Responding
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#oidc-issuer-must-be-unique" class="md-nav__link">
+    <span class="md-ellipsis">
+      OIDC Issuer Must Be Unique
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      Checklist
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#useful-commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      Useful Commands
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../home-assistant-voice-multiroom/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home Assistant voice and multiroom — implementation plan
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../manual-setup/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Manual setup <!-- omit from toc -->
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../minio-architecture/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    MinIO Architecture
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../readest/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Readest Deployment
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../s3-public/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    s3-public (Public MinIO)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../unifi/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    UniFi
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    User-guide
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            User-guide
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/add-or-remove-nodes/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Add or remove nodes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/clone-data/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Clone data between volumes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/cpu-optimize-tuning/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    CPU optimize tuning
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/expand-longhorn-volume/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Expand Longhorn volume
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/freshrss/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    FreshRSS
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/grigri/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    grigri
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/heat-pump-water-temperature/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Heat pump water temperature
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/install-pre-commit-hooks/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Install pre-commit hooks
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/kanidm/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kanidm
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/kubernetes-upgrade/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kubernetes upgrade
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/ldap/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    LDAP
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/migrate_controller_node/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Migrate controller node
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/move_data/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Move data
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/navidrome/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Navidrome
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/nextcloud/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Nextcloud <!-- omit from toc -->
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/restore-backup/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Restore backup
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/run-commands-on-multiple-nodes/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Run commands on multiple nodes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/upgrades/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Upgrades
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/valetudo/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Valetudo
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/vault/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Vault Migration: File to Raft Storage
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/vpn/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    VPN
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/wallabag/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Wallabag
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/wan-phone-failover/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    WAN phone failover
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    Troubleshooting
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Troubleshooting
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/INDEX/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Troubleshooting Pitfall Index
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/ansible-limit-cross-host-facts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Scoped Ansible Runs Break On Cross-Host Gathered Facts
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/ansible-ubuntu-2604-compat/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Ansible compatibility with Ubuntu 26.04 nodes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/app-template-values-tpl-evaluation/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    app-template evaluates values as Go templates — literal {{ }} breaks rendering
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/appdaemon-pvpc-negative-prices/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    AppDaemon Climate/DHW Control Fails on Negative PVPC Prices
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/argocd-gitops-workflow/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    ArgoCD GitOps Workflow
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/argocd-helm-hook-provisioning/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Argo CD Helm hooks: provisioning Jobs that never run, and hooks that silently stop running
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/argocd-kustomize-helm-oci-auth/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    ArgoCD Kustomize Helm OCI Charts Return 401
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/argocd-repo-server-probe-death-spiral/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    ArgoCD Repo-Server Probe Death-Spiral
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/argocd-ssa-stale-field-manager/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Argo CD server-side apply: a field removed from git persists live
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/armbian-kernel-bpf-masquerade/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Armbian Kernel 6.12 BPF Masquerade Regression (Odroid HC4)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/bandwidth-limiting/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Pod Bandwidth Limiting
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/ci-runner-amd64-disk-full/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    ci-runner-amd64 fills the k8s-amd64-1 root disk
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/ci-runner-workspace-permission-denied/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    CI Runner: mkdir /workspace/&lt;hash&gt;: permission denied
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/ci-runners-memory-overcommit/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    CI Runners: Memory Overcommit at Capacity 2 (OOM Kills and Evictions)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/cilium-1.19-bgp-migration/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Cilium 1.19 Upgrade: BGP v1 API Removal
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/cilium-stale-bpf-egress/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Cilium Stale BPF Datapath Breaks Pod Egress
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/cluster-hygiene/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Cluster Hygiene
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/dcgm-exporter-metric-renames/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    DCGM Exporter Metric Renames (gpu-operator bumps)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/envoy-gateway-debugging/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Envoy Gateway debugging
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/envoy-gateway-listener-drain/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Envoy Gateway listener changes close long connections
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/envoy-oidc-breaks-quoted-app-cookies/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Envoy OIDC breaks quoted app cookies (Hermes: Unknown provider in cookie)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/envoy-oidc-id-token-cookie-size/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Envoy OIDC session breaks: ID token cookie over 4096 B
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/firecrawl-selfhost-deployment/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Firecrawl Self-Hosted Deployment Issues
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/forgejo-mcp-deployment/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Forgejo MCP deployment pitfalls
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/forgejo-runner-valid-volumes/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Forgejo runner valid_volumes silently drops container-job mounts
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/goheishamon-hang-climate-telemetry/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    GoHeishaMon hang: heat-pump telemetry dead, climate optimizer blind
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/gotrue-callback-url-routing/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    GoTrue Callback URL Routing
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/gotrue-ssrf-protection/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    GoTrue SSRF Protection Blocks Private IPs
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/grafana-13-derivedfields-url-stripped/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Grafana 13 Loki derivedFields URL field stripped during provisioning
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/grafana-datasource-sidecar-collision/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Grafana datasource sidecar ConfigMap collision
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/grafana-mcp-hermes/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Grafana MCP Server Deployment with Kanidm Authentication
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/grafana-node-exporter-pod-churn-duplicates/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Grafana dashboards draw duplicate lines after node-exporter pod restarts
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/grafana-sidecar-folder-annotation/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Grafana Dashboard Sidecar Folder Annotation
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/hermes-agent/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Hermes Agent
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/hermes-authentication-credential-issues/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Hermes Authentication and Credential Issues
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/hermes-config-overwrite-recovery/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Hermes Instance Config Overwrite Recovery
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/hermes-persistent-cli-tools/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Persistent CLI Tools in Hermes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/home-assistant-aiohttp-incompatibility/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home Assistant aiohttp WebSocket Incompatibility
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/home-assistant-api-hacs-deploy/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home Assistant API Access and HACS Deploys for Agents
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/home-assistant-dashboards/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home Assistant Dashboards: Live Editing and Pitfalls
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/home-assistant-entity-id-handover/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home Assistant: moving an entity ID to another platform without losing its history
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/home-assistant-localtuya/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home Assistant localtuya (pando85 fork)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/home-assistant-omnibattery/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home Assistant: Omnibattery and the house battery
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/home-assistant-python-packages/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home Assistant Python Package Management
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/home-assistant-restarts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home Assistant Restarts and the Scheduler Integration
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/home-assistant-shelly-coiot-push/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home Assistant Shelly CoIoT push updates (Gen1 devices)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/home-assistant-voice-electricity-prices/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Electricity prices and appliance timing for the Kivi voice assistant
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/home-assistant-voice-followup-question-mark/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kivi follow-up listening: the reply must end in ? (and other fast-tier slips)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/home-assistant-voice-weather/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Weather for the Kivi voice assistant (AEMET)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/k3s-system-upgrade-build-date-check/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    k3s system-upgrade Plans stuck: build-date check and node taints
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/kanidm-no-dcr-mcp-client-id/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kanidm has no dynamic client registration for MCP clients
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/kanidm-restore-procedure/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kanidm Backup Restore Procedure
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/kaniop-backup-system/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kaniop Backup System Gotchas
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/kata-containerd-dropin/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kata Containers: containerd Drop-in Directory
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/major-page-faults/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Major page faults
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/mcp-firecrawl-egress-regression/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Firecrawl egress NetworkPolicies: applied, broke readiness, rolled back
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/mcp-gateway-chatgpt-connector/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    ChatGPT connector "Access Denied" on the MCP gateway (OIDC scope mismatch)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/mcp-gateway-oauth-reauth/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    MCP gateway OAuth re-authentication (refresh token expiry)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/mqtt/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    MQTT
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/needrestart-k3s-restart-storm/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    needrestart: k3s Restart Storm During Unattended Upgrades
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/nodelocaldns-cilium-lrp/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Cilium LRP Breaks NodeLocal DNS After Node Reboot
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/nvidia-driver-version-mismatch/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    NVIDIA Driver/Library Version Mismatch
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/office-iot-wifi-flapping/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Office A IoT Wi-Fi Flapping (fan-office-a, mini-switch-office-a)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/openebs-zfspv-slow-startup-fsgroup/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    OpenEBS ZFS Local PV: Slow Pod Startup with fsGroup
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/pfsense-alias-change-keeps-old-states/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    pfSense alias change keeps old states
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/postgres-pvc-node-migration/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Migrating Zalando Postgres PVC Across Nodes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/profiling-collector-rollback/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Staging Continuous Profiling: Collector Choice and Rollback
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/prusik-etcd-swap-thrash/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    prusik: CI memory bursts swap-thrash the root NVMe and freeze the API
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/prusik-l2arc-ineffective/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    prusik L2ARC is misconfigured, not useless
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/pvpc-updated-esios-api-zip-response/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    PVPC Updated: ESIOS API Returns ZIP Instead of JSON
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/qbittorrent-hdd-io-saturation/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    qBittorrent HDD I/O Saturation
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/qbittorrent-performance/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    qBittorrent Performance Tuning
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/radarr-sqlite-to-postgres/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Radarr SQLite to PostgreSQL Migration
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/readest-android-oauth/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Readest Android OAuth (Deep-Link Login)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/readest-ui-oauth-providers/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Readest UI Hardcoded OAuth Providers
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/sccache-cargo-env-cache-keys/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    sccache keys include every CARGO_* env var: cold PR jobs and no desktop hits
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/sccache-s3-bucket-full-silent/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    sccache S3 tier silently stops writing when the bucket is full
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/shelly-gen1-coiot-disabled-breaks-ha-setup/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Gen1 Shelly: disabling CoIoT breaks Home Assistant setup on the next restart
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/sonarr-sqlite-to-postgres-plan/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Sonarr SQLite to PostgreSQL Migration
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/stop-home-assistant-under-argocd/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Stopping Home Assistant under ArgoCD
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/stump-migration-failure/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Stump SQLite Migration Failure
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/temperature-alert-thresholds/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Temperature Alert Thresholds for k8s-amd64-1
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/tempo-metrics-generator-wal-collision/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Tempo: Metrics-Generator WAL Collides With the Trace Backend's Block Listing
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/unifi-wifi-client-debugging/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Debugging Wi-Fi Clients on the UniFi Network
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/vault-operator-probe-timeout/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Vault Operator Probe Timeouts
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/vector-journal-node-label/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Vector Journal node_name Label Derived from Wrong Field
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/vector-log-loss-and-starvation/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Vector Log Loss and New-Pod Starvation
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/velero-2026-09-25-oom-etcd-outage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Velero Backup Stalled — 2026-09-25 Memory Pressure / etcd Timeout
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/velero-2026-09-26-stuck-backup-recovery/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Velero Stuck Backup Recovery — 2026-09-26
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/velero-backup-failures/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Velero Backup Failures
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/velero-truncated-zfs-backups/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Velero Truncated ZFS Backup Objects — Netcat Idle Timeout
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/velero-zfs-stream-pipeline-deadlock/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Velero/OpenEBS ZFS Stream Pipeline Deadlock
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/zalando-patroni-stale-dcs-deadlock/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Zalando Patroni Stale DCS Deadlock After PVC Recreate
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/zalando-single-instance-updatefailed/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Zalando single-instance cluster stuck UpdateFailed after a resource change
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/zfs-snapshot-filling-pvc/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    ZFS Snapshots Filling Up PVC
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+          
+        
+      
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../adr/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Architecture decisions
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            Architecture decisions
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0005-gateway-api-with-envoy-gateway/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    ADR-0005: Gateway API with Envoy Gateway instead of ingress-nginx
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    Design
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            Design
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/mcp-gateway-architecture/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    MCP Gateway Architecture
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_8" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../voice-assistant/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Voice assistant
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8" id="__nav_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            Voice assistant
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/audio-pipeline-plan/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home Assistant audio pipeline plan
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/conversation-agent/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kivi conversation agent: where small local models fit
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/conversation-capabilities-roadmap/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kivi conversation capabilities roadmap
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/data-register/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kivi data register
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/followup-continuation-design/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Follow-up continuation: limitation, workaround, and the deterministic agent design
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/kiais-integration/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kiais as the Kivi conversation agent in Home Assistant
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/kivi-iteration-loop/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kivi wake word: the iteration loop
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/lessons-learned/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Lessons learned
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/model-registry/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kivi model registry
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/plan/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kivi plan
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/stt-hint-list-and-learning/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kivi speech-to-text: a home vocabulary hint list and learning from usage
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/whisper-image-build/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Building the Kivi Whisper STT image on Forgejo
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_8_14" >
+        
+          
+          <label class="md-nav__link" for="__nav_8_14" id="__nav_8_14_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    experiments
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8_14">
+            <span class="md-nav__icon md-icon"></span>
+            experiments
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/experiments/conversation-agent-eval/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Conversation agent evaluation for "Kivi": Kiais gateway metrics, a reusable dry-run harness, and what Home Assistant's built-in intents already cover
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/experiments/decision-models/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Decision models for Kivi: can a small classifier rescue the commands the built-in intents miss?
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/experiments/kivi-decider-poc/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Kivi decider PoC: is there headroom behind the built-in intents?
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/experiments/kivi-wake-word/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Custom wake word "kivi": training an openWakeWord model and measuring recall and false accepts offline
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/experiments/oye-kivi-data-quality/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    "oye Kivi" training-data quality: phrase check, out-of-fold labels, coverage (2026-11-11)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/experiments/oye-kivi-p0-baseline/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    P0 real-voice baseline: deployed v4 "oye Kivi" (2026-11-08)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/experiments/oye-kivi-recovery/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Recovery plan: unreliable "oye Kivi" wake word
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/experiments/oye-kivi-v5era-mining/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    v5-era room audio: replay false wakes and missed-wake mining (2026-11-11)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/experiments/oye-kivi-v6/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    "oye Kivi" v6: context-trained candidate (2026-11-11)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/experiments/oye-kivi-vnext-ablations/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    vnext ablations: real voice is what moves the needle (2026-11-08)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/experiments/small-local-models/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Small local models for Kivi: GPU budget, router, STT corrector, local agent, and non-LLM fixes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../voice-assistant/experiments/whisper-gpu-benchmark/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Whisper decoding settings on the GTX 1060: compute type, beam size, VAD
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#when-to-create-a-new-instance" class="md-nav__link">
+    <span class="md-ellipsis">
+      When to Create a New Instance
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#naming-convention" class="md-nav__link">
+    <span class="md-ellipsis">
+      Naming Convention
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#step-by-step-deployment" class="md-nav__link">
+    <span class="md-ellipsis">
+      Step-by-Step Deployment
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Step-by-Step Deployment">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-create-the-chart-directory" class="md-nav__link">
+    <span class="md-ellipsis">
+      1. Create the Chart Directory
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-create-chartyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      2. Create Chart.yaml
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-create-valuesyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      3. Create values.yaml
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-create-templatespvcyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. Create templates/pvc.yaml
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-create-templatessnapshotsyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      5. Create templates/snapshots.yaml
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-create-templateskanidm-oauth2-clientyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      6. Create templates/kanidm-oauth2-client.yaml
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-create-templatesrbacyaml-optional" class="md-nav__link">
+    <span class="md-ellipsis">
+      7. Create templates/rbac.yaml (Optional)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-validate-and-deploy" class="md-nav__link">
+    <span class="md-ellipsis">
+      8. Validate and Deploy
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#post-deployment-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      Post-Deployment Configuration
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Post-Deployment Configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#configuration-files-on-pvc" class="md-nav__link">
+    <span class="md-ellipsis">
+      Configuration Files (on PVC)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#copy-configuration-from-existing-instance" class="md-nav__link">
+    <span class="md-ellipsis">
+      Copy Configuration from Existing Instance
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#model-provider-isidoro" class="md-nav__link">
+    <span class="md-ellipsis">
+      Model provider: Isidoro
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#preferred-output-and-display-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      Preferred output and display settings
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configure-telegram" class="md-nav__link">
+    <span class="md-ellipsis">
+      Configure Telegram
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#restart-gateway" class="md-nav__link">
+    <span class="md-ellipsis">
+      Restart Gateway
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#verify-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      Verify Configuration
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#forkline-external-foreman-hermes-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      Forkline external Foreman (hermes-5)
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Forkline external Foreman (hermes-5)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#runbook-for-a-new-instance-in-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      Runbook for a new instance, in order
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pod-resident-skills" class="md-nav__link">
+    <span class="md-ellipsis">
+      Pod-resident skills
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#repo-access-from-the-pod" class="md-nav__link">
+    <span class="md-ellipsis">
+      Repo access from the pod
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#blog-topic-in-the-volume-config" class="md-nav__link">
+    <span class="md-ellipsis">
+      BLOG topic in the volume config
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tool-surface-and-what-the-dashboard-shows" class="md-nav__link">
+    <span class="md-ellipsis">
+      Tool surface and what the dashboard shows
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#known-limits-not-changed-now" class="md-nav__link">
+    <span class="md-ellipsis">
+      Known limits (not changed now)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      Troubleshooting
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#to-verify-on-the-first-live-delivery" class="md-nav__link">
+    <span class="md-ellipsis">
+      To verify on the first live delivery
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design notes
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-pitfalls" class="md-nav__link">
+    <span class="md-ellipsis">
+      Common Pitfalls
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Common Pitfalls">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dashboard-login-fails-unknown-provider-in-cookie" class="md-nav__link">
+    <span class="md-ellipsis">
+      Dashboard Login Fails: Unknown provider in cookie
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#argocd-shared-resource-conflicts" class="md-nav__link">
+    <span class="md-ellipsis">
+      ArgoCD Shared Resource Conflicts
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dashboard-refuses-to-bind-no-auth-provider" class="md-nav__link">
+    <span class="md-ellipsis">
+      Dashboard Refuses to Bind (No Auth Provider)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kanidm-rejects-redirect-uri" class="md-nav__link">
+    <span class="md-ellipsis">
+      Kanidm Rejects Redirect URI
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#telegram-bot-not-responding" class="md-nav__link">
+    <span class="md-ellipsis">
+      Telegram Bot Not Responding
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#oidc-issuer-must-be-unique" class="md-nav__link">
+    <span class="md-ellipsis">
+      OIDC Issuer Must Be Unique
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      Checklist
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#useful-commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      Useful Commands
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+  
+  
+
+
+<h1 id="deploy-a-new-hermes-agent-instance">Deploy a New Hermes Agent Instance</h1>
+<h2 id="when-to-create-a-new-instance">When to Create a New Instance</h2>
+<p>Each Hermes agent runs in its own namespace with isolated storage, auth, and lifecycle. Create a
+new instance when you need:</p>
+<ul>
+<li>A separate agent for a different purpose (e.g., different messaging channels, different skills)</li>
+<li>Isolated data and configuration (each instance has its own <code>/opt/data</code> PVC)</li>
+<li>Independent scaling and resource allocation</li>
+</ul>
+<h2 id="naming-convention">Naming Convention</h2>
+<p>Parameterize by instance name <code>N</code> (e.g., <code>hermes</code>, <code>hermes-2</code>, <code>hermes-3</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Resource</th>
+<th>Pattern</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Directory</td>
+<td><code>apps/hermes-N/</code></td>
+</tr>
+<tr>
+<td>Namespace</td>
+<td><code>hermes-N</code></td>
+</tr>
+<tr>
+<td>Controller/Pod</td>
+<td><code>hermes-N</code> / <code>hermes-N-0</code></td>
+</tr>
+<tr>
+<td>PVC</td>
+<td><code>hermes-N-data</code></td>
+</tr>
+<tr>
+<td>Route</td>
+<td><code>hermes-N.internal.grigri.cloud</code> (<code>HTTPRoute</code> <code>hermes-N-internal</code>)</td>
+</tr>
+<tr>
+<td>Kanidm OAuth2 Client</td>
+<td><code>hermes-N</code> (dashboard login, the only login on the route)</td>
+</tr>
+<tr>
+<td>Kanidm Group</td>
+<td><code>hermes-users</code> (shared across <code>hermes</code> to <code>hermes-4</code>; <code>hermes-5</code> has its own owner-only <code>hermes-5-users</code>)</td>
+</tr>
+<tr>
+<td>ServiceAccount</td>
+<td><code>hermes-agent</code> (in namespace <code>hermes-N</code>)</td>
+</tr>
+<tr>
+<td>Snapshot Schedule</td>
+<td><code>hermes-N-zfs-backups</code></td>
+</tr>
+<tr>
+<td>Backup label</td>
+<td><code>backup: hermes-N-zfs</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>hermes-5</code> is the exception to "copy from an existing instance": see
+<a href="#forkline-external-foreman-hermes-5">Forkline external Foreman</a>.</p>
+<h2 id="step-by-step-deployment">Step-by-Step Deployment</h2>
+<h3 id="1-create-the-chart-directory">1. Create the Chart Directory</h3>
+<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>apps/hermes-N/templates
+</code></pre></div>
+<h3 id="2-create-chartyaml">2. Create <code>Chart.yaml</code></h3>
+<div class="highlight"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">v2</span>
+<span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hermes-N</span>
+<span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0.0</span>
+<span class="nt">dependencies</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">app-template</span>
+<span class="w">    </span><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5.0.1</span>
+<span class="w">    </span><span class="nt">repository</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://bjw-s-labs.github.io/helm-charts/</span>
+</code></pre></div>
+<h3 id="3-create-valuesyaml">3. Create <code>values.yaml</code></h3>
+<p>Copy from an existing instance and replace:</p>
+<ul>
+<li>Controller name: <code>hermes</code> → <code>hermes-N</code></li>
+<li>Container name: <code>hermes</code> → <code>hermes-N</code></li>
+<li><code>HERMES_DASHBOARD_PUBLIC_URL</code>: <code>https://hermes-N.internal.grigri.cloud</code></li>
+<li><code>HERMES_DASHBOARD_OIDC_ISSUER</code>: <code>https://idm.grigri.cloud/oauth2/openid/hermes-N</code></li>
+<li>Secret name: <code>hermes-kanidm-oauth2-credentials</code> → <code>hermes-N-kanidm-oauth2-credentials</code></li>
+<li>Route host and <code>forceRename</code>: <code>hermes.internal.grigri.cloud</code> → <code>hermes-N.internal.grigri.cloud</code>, <code>hermes-internal</code> → <code>hermes-N-internal</code></li>
+<li>PVC claim: <code>hermes-data</code> → <code>hermes-N-data</code></li>
+<li><code>advancedMounts</code> keys: <code>hermes</code> → <code>hermes-N</code></li>
+</ul>
+<p><strong>Important</strong>: the dashboard's own OIDC login is the only one. Do not add an Envoy Gateway OIDC
+<code>SecurityPolicy</code> to the route: Envoy rewrites the <code>Cookie</code> header and the dashboard login then fails
+with <code>Unknown provider in cookie</code>
+(<a href="../../troubleshooting/envoy-oidc-breaks-quoted-app-cookies/">details</a>). Access is limited by the
+scope map group of the <code>hermes-N</code> client (step 6): Kanidm issues no token to anyone else.</p>
+<p>The dashboard serves a few paths without a login, to anyone who can reach the internal gateway: the
+login page and static assets, <code>/api/health</code>, <code>/api/status</code> (version, gateway and messaging platform
+state, session count), <code>/api/model/info</code>, <code>/api/config/defaults</code>, <code>/api/config/schema</code> and the theme
+and plugin lists. <code>/api/cron/fire</code> checks its own JWT. The list is in the image,
+<code>hermes_cli/dashboard_auth/public_paths.py</code> and <code>middleware.py</code>: look at it again on version bumps.</p>
+<h3 id="4-create-templatespvcyaml">4. Create <code>templates/pvc.yaml</code></h3>
+<div class="highlight"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">v1</span>
+<span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">PersistentVolumeClaim</span>
+<span class="nt">metadata</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">labels</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">app.kubernetes.io/instance</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hermes-N</span>
+<span class="w">    </span><span class="nt">app.kubernetes.io/name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hermes-N</span>
+<span class="w">    </span><span class="nt">backup</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hermes-N-zfs</span>
+<span class="w">    </span><span class="nt">backup/retain</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">quaterly</span>
+<span class="w">  </span><span class="nt">annotations</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">argocd.argoproj.io/sync-options</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Prune=false</span>
+<span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hermes-N-data</span>
+<span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">accessModes</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ReadWriteOnce</span>
+<span class="w">  </span><span class="nt">resources</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">requests</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">storage</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">100Gi</span>
+</code></pre></div>
+<h3 id="5-create-templatessnapshotsyaml">5. Create <code>templates/snapshots.yaml</code></h3>
+<div class="highlight"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">snapscheduler.backube/v1</span>
+<span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">SnapshotSchedule</span>
+<span class="nt">metadata</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hermes-N-zfs-backups</span>
+<span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">retention</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">maxCount</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+<span class="w">  </span><span class="nt">schedule</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;0</span><span class="nv"> </span><span class="s">1</span><span class="nv"> </span><span class="s">*</span><span class="nv"> </span><span class="s">*</span><span class="nv"> </span><span class="s">*&quot;</span><span class="w"> </span><span class="c1"># UTC</span>
+<span class="w">  </span><span class="nt">claimSelector</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">matchLabels</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">backup</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hermes-N-zfs</span>
+</code></pre></div>
+<h3 id="6-create-templateskanidm-oauth2-clientyaml">6. Create <code>templates/kanidm-oauth2-client.yaml</code></h3>
+<div class="highlight"><pre><span></span><code><span class="nn">---</span>
+<span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">kaniop.rs/v1beta1</span>
+<span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KanidmOAuth2Client</span>
+<span class="nt">metadata</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hermes-N</span>
+<span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">kanidmRef</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">kanidm</span>
+<span class="w">    </span><span class="nt">namespace</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">kanidm</span>
+
+<span class="w">  </span><span class="nt">displayname</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hermes-N</span>
+
+<span class="w">  </span><span class="nt">origin</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://hermes-N.internal.grigri.cloud/</span>
+
+<span class="w">  </span><span class="nt">redirectUrl</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://hermes-N.internal.grigri.cloud/auth/callback</span>
+
+<span class="w">  </span><span class="nt">scopeMap</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">group</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hermes-users</span>
+<span class="w">      </span><span class="nt">scopes</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">openid</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">profile</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">email</span>
+
+<span class="w">  </span><span class="nt">preferShortUsername</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">  </span><span class="nt">strictRedirectUrl</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</code></pre></div>
+<p><strong>Note</strong>: No <code>kanidm-group.yaml</code> — instances <code>hermes</code> to <code>hermes-4</code> share the existing <code>hermes-users</code> group. Its members are managed by hand in Kanidm and are not recorded in this repo; if an instance exposes secrets to anyone who can log in to its dashboard (as <code>hermes-5</code> does), give it its own group instead (<code>apps/hermes-5/templates/kanidm-group.yaml</code>).</p>
+<h3 id="7-create-templatesrbacyaml-optional">7. Create <code>templates/rbac.yaml</code> (Optional)</h3>
+<p><strong>Only needed if the agent requires internal cluster access</strong> (e.g., exec into other pods).</p>
+<p>If the agent only needs external access (Telegram, web dashboard), skip this file entirely.</p>
+<p>If needed, copy from an existing instance and update:</p>
+<ul>
+<li>Role names: <code>hermes-agent-*</code> → <code>hermes-N-agent-*</code> (must be unique per instance to avoid ArgoCD shared resource conflicts)</li>
+<li>RoleBinding names: <code>hermes-agent-*</code> → <code>hermes-N-agent-*</code></li>
+<li>RoleBinding subjects namespace: <code>namespace: hermes</code> → <code>namespace: hermes-N</code></li>
+<li>RoleBinding roleRef names: update to reference the new Role names</li>
+</ul>
+<h3 id="8-validate-and-deploy">8. Validate and Deploy</h3>
+<div class="highlight"><pre><span></span><code><span class="c1"># Build dependencies</span>
+helm<span class="w"> </span>dependency<span class="w"> </span>build<span class="w"> </span>apps/hermes-N/
+
+<span class="c1"># Lint</span>
+helm<span class="w"> </span>lint<span class="w"> </span>apps/hermes-N/
+
+<span class="c1"># Template (verify resource names)</span>
+helm<span class="w"> </span>template<span class="w"> </span>--include-crds<span class="w"> </span>--namespace<span class="w"> </span>hermes-N<span class="w"> </span>hermes-N<span class="w"> </span>apps/hermes-N/
+
+<span class="c1"># Commit and push — ArgoCD auto-syncs</span>
+git<span class="w"> </span>add<span class="w"> </span>apps/hermes-N/
+git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">&quot;hermes-N: Add Hermes agent instance N&quot;</span>
+git<span class="w"> </span>push
+</code></pre></div>
+<h2 id="post-deployment-configuration">Post-Deployment Configuration</h2>
+<p>After ArgoCD syncs and the pod is running, configure the agent by copying files to the PVC.</p>
+<h3 id="configuration-files-on-pvc">Configuration Files (on PVC)</h3>
+<p>All runtime configuration is stored on the PVC at <code>/opt/data/</code>:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>config.yaml</code></td>
+<td>Main config: model, skills, plugins, dashboard settings</td>
+</tr>
+<tr>
+<td><code>auth.json</code></td>
+<td>API credentials for inference providers</td>
+</tr>
+<tr>
+<td><code>.env</code></td>
+<td>Environment variables: Telegram bot token, allowed users</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Important</strong>: These files are NOT managed by GitOps. Copy them from an existing instance or create new ones.</p>
+<p>Standalone CLI tools and their runtime credentials must also be placed under <code>/opt/data</code>; files
+installed into the container root filesystem disappear when the pod is recreated. See
+<a href="../../troubleshooting/hermes-persistent-cli-tools/">Persistent CLI Tools in Hermes</a> for the <code>fj</code>
+installation and authentication pattern.</p>
+<h3 id="copy-configuration-from-existing-instance">Copy Configuration from Existing Instance</h3>
+<p>A new instance seeds its own <code>config.yaml</code> on first start. <strong>Do not copy <code>config.yaml</code> from another
+instance</strong>: it overwrites the new instance's own config, memories and MCP setup (see
+<a href="../../troubleshooting/hermes-config-overwrite-recovery/">config overwrite recovery</a>) and carries the
+other instance's dashboard URL and issuer. Set what the instance needs in its own file
+(<code>dashboard.public_url: https://hermes-N.internal.grigri.cloud</code>,
+<code>dashboard.oauth.self-hosted.issuer: https://idm.grigri.cloud/oauth2/openid/hermes-N</code>) and take only
+the inference credential from an existing instance, as described next.</p>
+<h3 id="model-provider-isidoro">Model provider: Isidoro</h3>
+<p><strong>What it is.</strong> Isidoro (the Kiais model gateway) is the LLM gateway all Hermes instances use:
+<code>https://isidoro.grigri.cloud/v1</code>, OpenAI-compatible. It routes a named tier to whatever upstream
+model currently serves it. Documented tiers: <code>fast</code> (also the voice assistant's) and <code>balanced</code>
+(<code>hermes</code> to <code>hermes-4</code>). <code>hermes-5</code> uses <code>advanced</code>, which is <strong>not documented in this repo: confirm
+it on first use</strong> (check below; if the gateway answers 404 or "model not found", the tier name is
+wrong, not the key).</p>
+<p><strong>Config shape</strong> (in the instance's <code>config.yaml</code>; for <code>hermes-5</code> it is in Git, in
+<code>apps/hermes-5/files/hermes-managed-config.yaml</code>):</p>
+<div class="highlight"><pre><span></span><code><span class="nt">model</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">default</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">balanced</span><span class="w">                 </span><span class="c1"># the tier: fast | balanced | advanced</span>
+<span class="w">  </span><span class="nt">provider</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">custom:isidoro</span>
+<span class="w">  </span><span class="nt">base_url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://isidoro.grigri.cloud/v1</span>
+<span class="nt">custom_providers</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">isidoro</span>
+<span class="w">    </span><span class="nt">base_url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://isidoro.grigri.cloud/v1</span>
+</code></pre></div>
+<p><strong>The key.</strong> It is one API key for all instances. It lives <strong>only</strong> in <code>/opt/data/auth.json</code> of each
+volume, under <code>credential_pool</code> -&gt; <code>custom:isidoro</code>; it is not in Vault, not in <code>config.yaml</code>, not in
+Git. Copy <code>auth.json</code> (never <code>config.yaml</code>) from an existing instance (here <code>hermes-4</code> to <code>hermes-N</code>)
+as a direct pod-to-pod pipe, so the content never lands in a file on your machine or on screen. Do not
+overwrite an <code>auth.json</code> the new instance already has:</p>
+<div class="highlight"><pre><span></span><code><span class="nv">K</span><span class="o">=</span><span class="s2">&quot;kubectl --context=grigri&quot;</span>
+<span class="nv">$K</span><span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>hermes-N-0<span class="w"> </span>-c<span class="w"> </span>hermes-N<span class="w"> </span>--<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-e<span class="w"> </span>/opt/data/auth.json<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;exists: stop&quot;</span>
+<span class="nv">$K</span><span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-4<span class="w"> </span>hermes-4-0<span class="w"> </span>-c<span class="w"> </span>hermes-4<span class="w"> </span>--<span class="w"> </span>stat<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;%u:%g %a&#39;</span><span class="w"> </span>/opt/data/auth.json<span class="w">    </span><span class="c1"># owner and mode of the source</span>
+<span class="nv">$K</span><span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-4<span class="w"> </span>hermes-4-0<span class="w"> </span>-c<span class="w"> </span>hermes-4<span class="w"> </span>--<span class="w"> </span>cat<span class="w"> </span>/opt/data/auth.json<span class="w"> </span><span class="p">|</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="nv">$K</span><span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-i<span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>hermes-N-0<span class="w"> </span>-c<span class="w"> </span>hermes-N<span class="w"> </span>--<span class="w"> </span>sh<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;umask 077; cat &gt; /opt/data/auth.json.tmp &amp;&amp; mv /opt/data/auth.json.tmp /opt/data/auth.json&#39;</span>
+<span class="nv">$K</span><span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>hermes-N-0<span class="w"> </span>-c<span class="w"> </span>hermes-N<span class="w"> </span>--<span class="w"> </span>chown<span class="w"> </span>&lt;uid&gt;:&lt;gid&gt;<span class="w"> </span>/opt/data/auth.json<span class="w">   </span><span class="c1"># the source&#39;s owner, usually hermes:hermes, mode 600</span>
+<span class="k">for</span><span class="w"> </span>ns<span class="w"> </span><span class="k">in</span><span class="w"> </span>hermes-4<span class="w"> </span>hermes-N<span class="p">;</span><span class="w"> </span><span class="k">do</span><span class="w"> </span><span class="nv">$K</span><span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span><span class="nv">$ns</span><span class="w"> </span><span class="nv">$ns</span>-0<span class="w"> </span>-c<span class="w"> </span><span class="nv">$ns</span><span class="w"> </span>--<span class="w"> </span>sha256sum<span class="w"> </span>/opt/data/auth.json<span class="p">;</span><span class="w"> </span><span class="k">done</span><span class="w">   </span><span class="c1"># hashes must match</span>
+</code></pre></div>
+<p>The whole file also carries the credentials of other providers the source instance uses; if the new
+instance should only hold the Isidoro one, filter the stream through
+<code>python3 -I -c 'import json,sys; d=json.load(sys.stdin); json.dump({"version": d.get("version", 1), "credential_pool": {"custom:isidoro": d["credential_pool"]["custom:isidoro"]}}, sys.stdout)'</code>
+in the middle of the pipe (the hashes then differ by design). The entry must carry <code>base_url</code>, see
+<a href="../../troubleshooting/hermes-authentication-credential-issues/">auth troubleshooting</a>. Hermes reads
+the credential when a model call is made, so a fresh instance needs no restart; if a stale credential
+state was cached (an earlier 401), delete the pod (<code>kubectl --context=grigri delete pod hermes-N-0 -n
+hermes-N</code>), since a gateway restart does not clear it.</p>
+<p><strong>Verify</strong> inference works (a one-shot prompt through the configured provider and model). Use
+<code>/opt/hermes/bin/hermes</code>, the shim that drops root to the <code>hermes</code> user: the venv binary
+(<code>/opt/hermes/.venv/bin/hermes</code>) run through <code>kubectl exec</code> as root writes root-owned files into
+<code>/opt/data</code> that the gateway cannot read:</p>
+<div class="highlight"><pre><span></span><code>kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>hermes-N-0<span class="w"> </span>-c<span class="w"> </span>hermes-N<span class="w"> </span>--<span class="w"> </span>/opt/hermes/bin/hermes<span class="w"> </span>-z<span class="w"> </span><span class="s2">&quot;Reply with the single word ok&quot;</span>
+</code></pre></div>
+<p><strong>What a missing or wrong key looks like.</strong> The pod starts and stays healthy either way (the
+credential is read when a model call is made, not at startup); only inference fails:</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Symptom</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No <code>auth.json</code> (fresh instance)</td>
+<td>Hermes sends the request without a key (<code>no-key-required</code>): HTTP 401 from <code>isidoro.grigri.cloud</code>; runs and Telegram answers fail, the dashboard and the receiver work</td>
+</tr>
+<tr>
+<td>Entry without <code>base_url</code>, wrong key, or unreadable file (root-owned)</td>
+<td>401 or "Permission denied" in the agent log; fix as in the troubleshooting doc above, then delete the pod</td>
+</tr>
+<tr>
+<td>Tier does not exist (<code>advanced</code> unconfirmed)</td>
+<td>404 / "model not found" with a valid key; change <code>model.default</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="preferred-output-and-display-settings">Preferred output and display settings</h3>
+<p><strong>The owner's standard for every new Hermes instance.</strong> A new instance's <code>config.yaml</code> is seeded from
+Hermes' example file, whose defaults are chattier than what <code>hermes</code>, <code>hermes-2</code>, <code>hermes-3</code> and <code>hermes-4</code>
+use (those four agree on every key below; checked 2026-12-13 against their volume configs). The visible
+difference is <code>display.tool_progress</code>: the seed says <code>all</code>, so Telegram announces every tool call. Apply
+the list on every new instance:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>display.tool_progress</code></td>
+<td><code>off</code></td>
+<td>no "running tool ..." messages in the chat, only the answer (the seed has <code>all</code>)</td>
+</tr>
+<tr>
+<td><code>display.tool_preview_length</code></td>
+<td><code>0</code></td>
+<td>no tool argument previews</td>
+</tr>
+<tr>
+<td><code>streaming.enabled</code></td>
+<td><code>true</code></td>
+<td>stream the answer as it is written (the seed has <code>false</code>)</td>
+</tr>
+<tr>
+<td><code>display.streaming</code></td>
+<td><code>true</code></td>
+<td>same, in the CLI/TUI</td>
+</tr>
+<tr>
+<td><code>display.interim_assistant_messages</code></td>
+<td><code>true</code></td>
+<td>show the model's short in-between messages</td>
+</tr>
+<tr>
+<td><code>display.long_running_notifications</code></td>
+<td><code>true</code></td>
+<td>a note when a run takes long</td>
+</tr>
+<tr>
+<td><code>display.background_process_notifications</code></td>
+<td><code>concise</code></td>
+<td>short notices from background processes</td>
+</tr>
+<tr>
+<td><code>display.show_reasoning</code></td>
+<td><code>false</code></td>
+<td>never print the model's reasoning</td>
+</tr>
+<tr>
+<td><code>display.show_cost</code></td>
+<td><code>false</code></td>
+<td>no cost line</td>
+</tr>
+<tr>
+<td><code>display.runtime_footer.enabled</code></td>
+<td><code>false</code></td>
+<td>no model/context footer under answers</td>
+</tr>
+<tr>
+<td><code>agent.max_turns</code></td>
+<td><code>200</code></td>
+<td>tool-calling turns per run (the seed has <code>500</code>)</td>
+</tr>
+<tr>
+<td><code>agent.clarify_timeout</code></td>
+<td><code>600</code></td>
+<td>seconds to wait for an answer to a clarifying question (the seed has <code>3600</code>)</td>
+</tr>
+<tr>
+<td><code>agent.restart_drain_timeout</code></td>
+<td><code>180</code></td>
+<td>seconds a restart waits for running work (the seed has <code>0</code>)</td>
+</tr>
+<tr>
+<td><code>session_reset.mode</code> / <code>idle_minutes</code> / <code>at_hour</code></td>
+<td><code>idle</code> / <code>1440</code> / <code>4</code></td>
+<td>a chat starts afresh after a day without messages (the seed has <code>none</code>)</td>
+</tr>
+<tr>
+<td><code>compression.idle_compact_after_seconds</code></td>
+<td><code>1800</code></td>
+<td>compact the context after half an hour idle (the seed has <code>0</code>)</td>
+</tr>
+<tr>
+<td><code>compression.hygiene_hard_message_limit</code></td>
+<td><code>400</code></td>
+<td>hard cap of messages before compaction (the seed has <code>5000</code>)</td>
+</tr>
+<tr>
+<td><code>telegram.reactions</code></td>
+<td><code>false</code></td>
+<td>no emoji reactions on messages</td>
+</tr>
+<tr>
+<td><code>telegram.require_mention</code></td>
+<td><code>true</code></td>
+<td>in groups answer only when mentioned</td>
+</tr>
+</tbody>
+</table>
+<p>Instances whose config lives on the volume: set each key with <code>hermes config set &lt;key&gt; &lt;value&gt;</code> through
+the privilege-dropping shim (<code>kubectl --context=grigri exec -n hermes-N hermes-N-0 -c hermes-N -- /opt/hermes/bin/hermes config set display.tool_progress off</code>),
+or edit <code>/opt/data/config.yaml</code> as the <code>hermes</code> user, then restart the gateway. For <code>hermes-5</code> the list is
+in Git (<code>apps/hermes-5/files/hermes-managed-config.yaml</code>), pinned like the model: a change in the
+dashboard for these keys is silently ignored.</p>
+<p><strong>Check it took effect</strong> (reads the effective config, prints one value):</p>
+<div class="highlight"><pre><span></span><code><span class="k">for</span><span class="w"> </span>k<span class="w"> </span><span class="k">in</span><span class="w"> </span>display.tool_progress<span class="w"> </span>streaming.enabled<span class="w"> </span>agent.max_turns<span class="w"> </span>session_reset.mode<span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span>kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>hermes-N-0<span class="w"> </span>-c<span class="w"> </span>hermes-N<span class="w"> </span>--<span class="w"> </span>/opt/hermes/bin/hermes<span class="w"> </span>config<span class="w"> </span>get<span class="w"> </span><span class="nv">$k</span>
+<span class="k">done</span>
+</code></pre></div>
+<p>and send the bot a message that needs a tool: only the answer arrives, no tool progress lines.</p>
+<p><strong>Deliberately not part of the standard</strong> (keys the others carry that an instance must decide on itself):
+<code>approvals.*</code> set to auto-approve and the confirmation prompts switched off (weaker safety prompts) —
+<code>hermes-5</code> adopted this by owner decision on 2026-12-19, pinned in its managed config, with
+<code>cron_mode: approve</code> on top (the others keep <code>deny</code>); containment of worker text there is the toolset
+pin, not the approval prompt — <code>security.*</code>, <code>skills.disabled</code> and <code>skills.guard_agent_created: false</code>, <code>curator.enabled: true</code>, the
+memory and background-review settings (an instance that reads untrusted text, such as <code>hermes-5</code>, switches
+them off, see below), <code>model</code>/provider (previous section) and the browser, terminal and MCP sections.</p>
+<h3 id="configure-telegram">Configure Telegram</h3>
+<p>Edit <code>/opt/data/.env</code> on the PVC:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Telegram Bot Token (from @BotFather)</span>
+<span class="nv">TELEGRAM_BOT_TOKEN</span><span class="o">=</span>&lt;bot-token-from-botfather&gt;
+
+<span class="c1"># Comma-separated list of allowed user IDs</span>
+<span class="nv">TELEGRAM_ALLOWED_USERS</span><span class="o">=</span>&lt;user-id-1&gt;,&lt;user-id-2&gt;
+
+<span class="c1"># Default chat for cron delivery</span>
+<span class="nv">TELEGRAM_HOME_CHANNEL</span><span class="o">=</span>&lt;user-id-1&gt;
+</code></pre></div>
+<p><strong>Getting Telegram User IDs</strong>: Users must send a message to the bot first, then check updates:</p>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-s<span class="w"> </span><span class="s2">&quot;https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates&quot;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span><span class="s1">&#39;.result[].message.from&#39;</span>
+</code></pre></div>
+<h3 id="restart-gateway">Restart Gateway</h3>
+<p>After configuration changes, restart the gateway:</p>
+<div class="highlight"><pre><span></span><code>kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>hermes-N-0<span class="w"> </span>--<span class="w"> </span>pkill<span class="w"> </span>-f<span class="w"> </span><span class="s2">&quot;hermes gateway&quot;</span>
+<span class="c1"># s6-overlay will auto-restart the gateway</span>
+</code></pre></div>
+<h3 id="verify-configuration">Verify Configuration</h3>
+<div class="highlight"><pre><span></span><code><span class="c1"># Check gateway status</span>
+kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>hermes-N-0<span class="w"> </span>--<span class="w"> </span>/opt/hermes/.venv/bin/hermes<span class="w"> </span>gateway<span class="w"> </span>status
+
+<span class="c1"># Check config</span>
+kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>hermes-N-0<span class="w"> </span>--<span class="w"> </span>/opt/hermes/.venv/bin/hermes<span class="w"> </span>config<span class="w"> </span>show
+
+<span class="c1"># Check logs</span>
+kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>hermes-N-0<span class="w"> </span>--tail<span class="o">=</span><span class="m">50</span>
+</code></pre></div>
+<h2 id="forkline-external-foreman-hermes-5">Forkline external Foreman (<code>hermes-5</code>)</h2>
+<p>Runbook for a <strong>new Hermes instance that coordinates Forkline staging runners from outside</strong>
+(an "external Foreman"), with <code>apps/hermes-5</code> as the worked example. It starts worker tasks through
+the Forkline MCP server, is woken by a signed webhook when a worker ends, reads the result and tells
+the owner on Telegram only when a human is needed. Unlike <code>hermes</code> to <code>hermes-4</code>, its <em>managed</em> config is
+in Git (Hermes managed scope, secrets from Vault) instead of copied onto the volume — but what is on the
+volume has grown: the skills, the Telegram topic list, the SSH key and working clone, and persistent
+memory all live on the PVC and are not in this public repository. The general procedure above (chart,
+Kanidm, route) still applies; this section adds what is specific.</p>
+<div class="highlight"><pre><span></span><code>Forkline staging worker --HTTPS 443--&gt; Envoy internal (192.168.193.13)
+   POST https://hermes-5.internal.grigri.cloud/hooks/forkline   (Exact path, POST only, no login)
+        |
+        v   pod hermes-5 (Kata, prusik)
+   receiver :8080   verify Standard Webhooks signature + timestamp, echo the subscription
+        |           challenge, dedupe on webhook-id, size/time/rate caps, re-sign (Svix headers)
+        v   127.0.0.1:8644   (Hermes webhook platform, bound to loopback only)
+   hermes-5 agent   route `forkline`: only correlation_id h5-*, toolset forkline only,
+        |           skill forkline-foreman, answer -&gt; Telegram (or [SILENT]); model Isidoro `advanced`
+        +--&gt; https://mcp.staging.forkline.dev/mcp          Bearer = Forkline PAT (direct)
+        +--&gt; https://mcp.grigri.cloud/grafana/mcp          OAuth via the homelab MCP gateway
+</code></pre></div>
+<p>What is where:</p>
+<table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/etc/hermes/config.yaml</code> (model, tool surface, MCP servers, webhook route)</td>
+<td><code>apps/hermes-5/files/hermes-managed-config.yaml</code>, Hermes managed scope: wins over the volume's <code>config.yaml</code> leaf by leaf, the agent cannot change it</td>
+</tr>
+<tr>
+<td>Skills (forkline-foreman, forkline-blog)</td>
+<td><code>/opt/data/skills/&lt;name&gt;/SKILL.md</code> on the PVC; not in git (see "Pod-resident skills" below)</td>
+</tr>
+<tr>
+<td>Working clone for the blog workflow</td>
+<td><code>/opt/data/repos/forkline-ops</code> on the PVC, over SSH with the <code>hermes-agent</code> deploy key (see "Repo access from the pod" below)</td>
+</tr>
+<tr>
+<td>Receiver</td>
+<td><code>apps/hermes-5/files/receiver.py</code> (stdlib Python, sidecar), tests <code>apps/hermes-5/tests/test_receiver.py</code></td>
+</tr>
+<tr>
+<td>Per-workflow reply routing</td>
+<td>plugin <code>apps/hermes-5/files/foreman_routing.py</code> + route script <code>files/forkline_route.py</code>, installed on the PVC by the <code>install-foreman-routing</code> init container; tests <code>tests/test_foreman_routing.py</code>. On a human Telegram turn that starts a workflow (<code>start_task</code> with <code>correlation_id: h5-*</code>) the plugin records the chat/topic in <code>/opt/data/foreman-routing.db</code>; background continuations of a recorded workflow are allowed, unrecorded ones are blocked. The webhook route script looks the destination up by correlation_id and fills <code>deliver_extra</code> (<code>chat_id</code>/<code>thread_id</code>), so a completion lands in the topic the work started in; unknown origins fall back to the Telegram home channel, never a guessed topic. The database and the plugin code stay on the PVC; nothing is committed</td>
+</tr>
+<tr>
+<td>Subscription keeper</td>
+<td><code>apps/hermes-5/files/keeper.py</code>, enabled in <code>values.yaml</code> since the second PR (step 9)</td>
+</tr>
+<tr>
+<td>Grafana MCP</td>
+<td>same pattern as <code>apps/hermes</code>: Kanidm service account <code>hermes-5-mcp</code> (token Secret <code>hermes-5-mcp-token</code>), <code>files/mcp_gateway_token.py</code> (byte-identical copy, guarded by <code>tests/test_render.py</code>) as init container + refresher sidecar, member of <code>mcp-gateway-agents</code> in <code>apps/mcp-gateway/values.yaml</code></td>
+</tr>
+<tr>
+<td>Forgejo MCP</td>
+<td><code>homelab-forgejo</code> in the managed config, passthrough route <code>https://mcp.grigri.cloud/forgejo/mcp</code>: a dedicated scoped Forgejo PAT (<code>secret/hermes-5/forgejo-token</code>, scopes <code>read:repository write:repository read:issue write:issue read:user</code>) injected as <code>FORGEJO_TOKEN</code> and sent as the Bearer on every request. No OAuth flow, no Kanidm scope. Granted to <code>cli</code>/<code>telegram</code> only, never to webhook/cron (<code>planning/forgejo-mcp-deployment.md</code>, Option C)</td>
+</tr>
+<tr>
+<td>Secrets</td>
+<td>ExternalSecrets (<code>templates/external-secrets.yaml</code>); the Isidoro key is not one of them (<code>auth.json</code>, step 8)</td>
+</tr>
+<tr>
+<td>Dashboard group</td>
+<td><code>hermes-5-users</code> (<code>templates/kanidm-group.yaml</code>), owner only</td>
+</tr>
+</tbody>
+</table>
+<p>Tests: <code>python3 apps/hermes-5/tests/test_receiver.py</code>, <code>test_render.py</code>, <code>test_foreman_routing.py</code> and
+<code>test_hermes_toolsets.py</code>.
+The Hermes ones run the pinned Hermes release's real code: the first run clones it (shallow) and builds
+a small virtualenv under <code>~/.cache/homelab-hermes/&lt;tag&gt;</code>; offline, set <code>HERMES_SRC</code> (a checkout) and
+<code>HERMES_PYTHON</code> (an interpreter with <code>aiohttp</code>, <code>PyYAML</code>, <code>requests</code>, <code>httpx</code>), otherwise they skip
+with the reason.</p>
+<h3 id="runbook-for-a-new-instance-in-order">Runbook for a new instance, in order</h3>
+<p><strong>0. Prerequisites.</strong> <code>kubectl --context=grigri</code> access; the Forkline staging web app login (to create
+the token); <code>vault</code> CLI access for the owner (agents have none); Telegram; the Forkline operator
+changes of step 3 merged (they are in <code>multivara/gitops</code>, outside this repo).</p>
+<p><strong>1. Vault entries (the owner creates them first).</strong> KV v2 mount <code>secret</code>. Merging before they exist is
+safe but leaves the Argo app degraded: the ExternalSecrets cannot sync, the Secrets are missing and the
+pod stays in <code>CreateContainerConfigError</code>; it starts by itself once the entries exist (Reloader). No
+entry is written by an agent and no secret is ever put on a command line or in Git.</p>
+<table>
+<thead>
+<tr>
+<th>Vault path</th>
+<th>Key</th>
+<th>Value</th>
+<th>Read by (Secret)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>secret/hermes-5/forkline-token</code></td>
+<td><code>token</code></td>
+<td>a Forkline staging personal access token with the scopes listed in Forkline's Hermes guide, expiry at most 90 days (staging web app: Settings -&gt; API Tokens; the CLI v0.86.0 cannot grant the events scope, use the web UI)</td>
+<td>agent (<code>hermes-5-hermes-env</code>), keeper</td>
+</tr>
+<tr>
+<td><code>secret/hermes-5/forgejo-token</code></td>
+<td><code>token</code></td>
+<td>a Forgejo PAT named <code>hermes-5-mcp</code> (git.grigri.cloud: Settings -&gt; Applications -&gt; New access token), resource access "All", scopes <code>read:repository write:repository read:issue write:issue read:user</code>. The Forgejo API refuses PAT creation with token auth ("auth method not allowed"), use the web UI</td>
+<td>agent (<code>hermes-5-hermes-env</code>, <code>FORGEJO_TOKEN</code>)</td>
+</tr>
+<tr>
+<td><code>secret/hermes-5/forkline-webhook</code></td>
+<td><code>secret</code></td>
+<td><code>whsec_</code> + base64 of 32 random bytes (Forkline -&gt; receiver)</td>
+<td>receiver (<code>hermes-5-forkline-receiver</code>), keeper</td>
+</tr>
+<tr>
+<td><code>secret/hermes-5/forkline-hermes-route</code></td>
+<td><code>secret</code></td>
+<td><code>whsec_</code> + base64 of 32 random bytes (receiver -&gt; Hermes)</td>
+<td>agent and receiver</td>
+</tr>
+<tr>
+<td><code>secret/hermes-5/telegram</code></td>
+<td><code>bot-token</code></td>
+<td>the new bot's token (one bot per instance)</td>
+<td>agent (<code>TELEGRAM_BOT_TOKEN</code>)</td>
+</tr>
+<tr>
+<td><code>secret/hermes/telegram</code> (the original instance's entry, already there)</td>
+<td><code>user_id</code></td>
+<td>your numeric Telegram user id, shared by all instances: it is both the allowed user and the home channel (in a private chat the chat id equals the user id)</td>
+<td>agent (<code>TELEGRAM_ALLOWED_USERS</code>, <code>TELEGRAM_HOME_CHANNEL</code>)</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">VAULT_ADDR</span><span class="o">=</span>https://vault.internal.grigri.cloud
+wl-paste<span class="w"> </span><span class="p">|</span><span class="w"> </span>tr<span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;\n&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>vault<span class="w"> </span>kv<span class="w"> </span>put<span class="w"> </span>secret/hermes-5/forkline-token<span class="w"> </span><span class="nv">token</span><span class="o">=</span>-<span class="w">          </span><span class="c1"># clipboard, nothing shown</span>
+<span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;whsec_%s&#39;</span><span class="w"> </span><span class="s2">&quot;</span><span class="k">$(</span>openssl<span class="w"> </span>rand<span class="w"> </span>-base64<span class="w"> </span><span class="m">32</span><span class="k">)</span><span class="s2">&quot;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>vault<span class="w"> </span>kv<span class="w"> </span>put<span class="w"> </span>secret/hermes-5/forkline-webhook<span class="w"> </span><span class="nv">secret</span><span class="o">=</span>-
+<span class="nb">printf</span><span class="w"> </span><span class="s1">&#39;whsec_%s&#39;</span><span class="w"> </span><span class="s2">&quot;</span><span class="k">$(</span>openssl<span class="w"> </span>rand<span class="w"> </span>-base64<span class="w"> </span><span class="m">32</span><span class="k">)</span><span class="s2">&quot;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>vault<span class="w"> </span>kv<span class="w"> </span>put<span class="w"> </span>secret/hermes-5/forkline-hermes-route<span class="w"> </span><span class="nv">secret</span><span class="o">=</span>-
+<span class="nb">read</span><span class="w"> </span>-rs<span class="w"> </span>BOT<span class="p">;</span><span class="w"> </span><span class="nb">printf</span><span class="w"> </span>%s<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$BOT</span><span class="s2">&quot;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>vault<span class="w"> </span>kv<span class="w"> </span>put<span class="w"> </span>secret/hermes-5/telegram<span class="w"> </span>bot-token<span class="o">=</span>-<span class="p">;</span><span class="w"> </span><span class="nb">unset</span><span class="w"> </span>BOT
+</code></pre></div>
+<p><strong>2. Telegram bot.</strong> Create a NEW bot with @BotFather for this instance (one bot per instance: two
+gateways polling one bot fight over updates). Put its token in the entry above. Your user id is not
+stored per instance: all instances read it from <code>user_id</code> in the original instance's entry
+(<code>secret/hermes/telegram</code>). If that entry does not exist yet, create it, getting the id as in
+"Getting Telegram User IDs" above (without leaving a token in shell history). After the first start
+send the bot one message from the allowed account: Hermes answers only allowed users.</p>
+<p><strong>3. Forkline side (operator, once per receiver address).</strong> When the receiver is on a private address
+(here <code>hermes-5.internal.grigri.cloud</code>, resolving to the internal gateway <code>192.168.193.13</code>), Forkline
+staging must be allowed to call it: the event-callback allowlist, the delivery worker's egress to the
+internal gateway on ports 443 and 10443, and the carve-out of <code>192.168.193.13</code> from the denied
+ranges. Done for staging only in <code>multivara/gitops</code> PRs #370 and #371. Production never calls a
+private address. The callback URL must be <code>https</code> on 443 with an exact host and path.</p>
+<p><strong>4. Kanidm.</strong> Declarative, except group membership, which is added in step 8:
+- Dashboard login: <code>hermes-5-users</code> (KanidmGroup, no members in Git, created by the chart sync of
+  step 6).
+- Grafana: the Kanidm service account <code>hermes-5-mcp</code> is only useful when its name is on the
+  authoritative <code>serviceMembers</code> line of <code>apps/mcp-gateway/values.yaml</code>
+  (<code>[grafana-mcp, hermes-5-mcp]</code>), which puts it in the <code>mcp-gateway-agents</code> group. That group
+  grants the Grafana scope and also the Firecrawl and Context7 scopes (owner-approved; the Foreman's
+  tool surface contains no such server, so they are unused). Forgetting the line makes the gateway
+  token exchange be refused.</p>
+<p><strong>5. Chart, receiver, route and DNS.</strong> <code>apps/hermes-5</code> (copy it for a new instance and rename). Points
+that bite: the route <code>forkline-hook</code> is an Exact <code>/hooks/forkline</code> match for <code>POST</code>, goes to the
+receiver instead of the dashboard, and removes <code>X-Auth-Request-*</code> request headers; <strong>both routes
+carry the annotation <code>external-dns.kubernetes.io/enabled: "true"</code></strong> because there is no wildcard DNS for
+<code>*.internal.grigri.cloud</code> (without it the host does not resolve, from the cluster or the LAN).</p>
+<p><strong>6. Merge order.</strong> (a) Vault entries (step 1), (b) the Forkline operator changes (step 3),
+(c) the PR for the chart; Argo CD syncs on merge. If (c) goes first the app is degraded until (a).
+Add <code>hermes-5-mcp</code> to <code>serviceMembers</code> in the same PR (it touches <code>apps/mcp-gateway</code>, which resyncs the
+Kanidm group). Enable the keeper in a second PR (step 9), after the first one is healthy.</p>
+<p><strong>7. After the sync: checks.</strong>
+<code>kubectl --context=grigri get pod,externalsecret,httproute,kanidmgroup -n hermes-5</code> (ExternalSecrets
+<code>SecretSynced</code>, routes <code>Accepted</code>, all pod containers Ready);
+<code>kubectl --context=grigri logs -n hermes-5 hermes-5-0 -c receiver</code> (listening on :8080);
+the route from the LAN, which must answer 401 (reaches the receiver, request unsigned):</p>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-sk<span class="w"> </span>--resolve<span class="w"> </span>hermes-5.internal.grigri.cloud:443:192.168.193.13<span class="w"> </span>-o<span class="w"> </span>/dev/null<span class="w"> </span>-w<span class="w"> </span><span class="s1">&#39;%{http_code}\n&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-X<span class="w"> </span>POST<span class="w"> </span>https://hermes-5.internal.grigri.cloud/hooks/forkline
+</code></pre></div>
+<p>Grafana MCP connected in the agent log (<code>/reload-mcp</code> in Telegram after the first start if needed).
+The first Grafana call makes Grafana create a Viewer user for the new service account (<code>auth.jwt</code> auto
+sign-up); this is expected.</p>
+<p><strong>8. Manual steps (owner).</strong> Two, after the sync of step 6 created the group and the pod:
+- The Isidoro key: copy <code>auth.json</code> from an existing instance with the
+  exact command in "Model provider: Isidoro" above, delete the pod only if a stale state is cached, and run its verification one-shot.
+  The model is already in Git (<code>advanced</code> on Isidoro: the tier name is unconfirmed, see that section).
+  Nothing else is copied: not <code>config.yaml</code>, not <code>.env</code>. <strong>The model changes only in Git</strong>: the managed
+  config pins <code>model.default</code>, <code>model.provider</code> and <code>model.base_url</code>, so picking another model in the
+  dashboard is silently ignored.
+- Dashboard access: <code>kanidm group add-members hermes-5-users &lt;you&gt;</code>; until then Kanidm
+  refuses the login. Then send the bot one message from an allowed Telegram account (step 2).</p>
+<p><strong>9. Subscription (enable the keeper), once steps 7 and 8 are healthy.</strong> Set
+<code>app-template.controllers.hermes-5.containers.forkline-keeper.enabled: true</code> (it also renders the
+keeper's ExternalSecret <code>hermes-5-forkline-keeper</code>). The keeper sends the subscribe request on start
+and renews it every few hours (a token subscription lives at most 7 days, <code>refresh_before</code> at 80%), with
+no LLM involved. Equivalent one-off call, with the secrets read from Vault and never on a command line:</p>
+<div class="highlight"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">VAULT_ADDR</span><span class="o">=</span>https://vault.internal.grigri.cloud
+<span class="nv">FORKLINE_TOKEN</span><span class="o">=</span><span class="k">$(</span>vault<span class="w"> </span>kv<span class="w"> </span>get<span class="w"> </span>-field<span class="o">=</span>token<span class="w"> </span>secret/hermes-5/forkline-token<span class="k">)</span><span class="w"> </span><span class="se">\</span>
+<span class="nv">WEBHOOK_SECRET</span><span class="o">=</span><span class="k">$(</span>vault<span class="w"> </span>kv<span class="w"> </span>get<span class="w"> </span>-field<span class="o">=</span>secret<span class="w"> </span>secret/hermes-5/forkline-webhook<span class="k">)</span><span class="w"> </span>python3<span class="w"> </span>-I<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;&#39;PY&#39;</span>
+<span class="s">import json, os, urllib.request</span>
+<span class="s">types = [&quot;task.completed&quot;, &quot;task.failed&quot;, &quot;task.cancelled&quot;, &quot;task.suspended&quot;]</span>
+<span class="s">body = {&quot;name&quot;: types[0], &quot;arguments&quot;: {&quot;types&quot;: types},</span>
+<span class="s">        &quot;delivery&quot;: {&quot;url&quot;: &quot;https://hermes-5.internal.grigri.cloud/hooks/forkline&quot;,</span>
+<span class="s">                     &quot;secret&quot;: os.environ[&quot;WEBHOOK_SECRET&quot;]},</span>
+<span class="s">        &quot;ttl_ms&quot;: 604800000}</span>
+<span class="s">req = urllib.request.Request(&quot;https://api.staging.forkline.dev/v1/event-subscriptions&quot;,</span>
+<span class="s">    data=json.dumps(body).encode(), method=&quot;POST&quot;,</span>
+<span class="s">    headers={&quot;Authorization&quot;: &quot;Bearer &quot; + os.environ[&quot;FORKLINE_TOKEN&quot;], &quot;Content-Type&quot;: &quot;application/json&quot;})</span>
+<span class="s">with urllib.request.urlopen(req, timeout=30) as r:</span>
+<span class="s">    answer = json.load(r)</span>
+<span class="s">print({k: answer.get(k) for k in (&quot;id&quot;, &quot;status&quot;, &quot;expires_at&quot;, &quot;refresh_before&quot;)})</span>
+<span class="s">PY</span>
+</code></pre></div>
+<p><code>GET /v1/event-subscriptions</code> (same token) lists it. Rotating <code>forkline-webhook</code> needs a new subscribe
+with the new secret; rotating <code>forkline-hermes-route</code> only a pod restart (Reloader does it).</p>
+<h3 id="pod-resident-skills">Pod-resident skills</h3>
+<p>Skills live at <code>/opt/data/skills/&lt;name&gt;/SKILL.md</code> on the PVC, not in this public repository. The
+init container that used to copy them from a ConfigMap has been removed. Canonical copies are kept
+pod-side; the repository holds no skill files.</p>
+<p>Current skills on hermes-5:</p>
+<table>
+<thead>
+<tr>
+<th>Skill</th>
+<th>PVC path</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>forkline-foreman</code></td>
+<td><code>/opt/data/skills/forkline-foreman/SKILL.md</code></td>
+<td>Coordinate Forkline staging workers</td>
+</tr>
+<tr>
+<td><code>forkline-blog</code></td>
+<td><code>/opt/data/skills/forkline-blog/SKILL.md</code></td>
+<td>Blog post drafting workflow</td>
+</tr>
+</tbody>
+</table>
+<p>Because the skills are not in Git, the rules they carry are reviewed only on the pod: <code>forkline-blog</code>
+holds the workflow's containment rules (verify before acting), and the pipeline record it works from is
+private (<code>multivara/automations</code>, <code>playbooks/blog-pipeline/</code>). Nothing in this repository or in these
+files carries a credential or the owner's chat id.</p>
+<p><strong>Update workflow.</strong> Copy the new skill into the pod and restart the gateway so Hermes reloads it:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Create the skill directory if it does not exist yet</span>
+kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-5<span class="w"> </span>hermes-5-0<span class="w"> </span>-c<span class="w"> </span>hermes-5<span class="w"> </span>--<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>mkdir<span class="w"> </span>-p<span class="w"> </span>/opt/data/skills/&lt;name&gt;
+
+<span class="c1"># Copy the skill file into the hermes-5 container</span>
+kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span>cp<span class="w"> </span>/path/to/SKILL.md<span class="w"> </span>hermes-5/hermes-5-0:/opt/data/skills/&lt;name&gt;/SKILL.md<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-c<span class="w"> </span>hermes-5
+
+<span class="c1"># Restart the gateway (s6-overlay auto-restarts it)</span>
+kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-5<span class="w"> </span>hermes-5-0<span class="w"> </span>--<span class="w"> </span>pkill<span class="w"> </span>-f<span class="w"> </span><span class="s2">&quot;hermes gateway&quot;</span>
+</code></pre></div>
+<p><strong>Caveat.</strong> Skills live on the PVC (<code>/opt/data/skills/</code>). If the PVC is recreated from scratch,
+skills are lost and must be re-copied. Daily ZFS snapshots of the PVC exist, so restoring from a
+recent snapshot preserves them.</p>
+<h3 id="repo-access-from-the-pod">Repo access from the pod</h3>
+<p>The blog workflow needs <code>multivara/forkline-ops</code>, and the credential is an <strong>SSH deploy key only</strong> —
+there is no Forgejo token for hermes instances and nothing to put in Vault. The <code>hermes-agent</code> key
+<code>hermes-0</code> already uses is copied pod-to-pod, so no private key material touches a workstation:</p>
+<div class="highlight"><pre><span></span><code>kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span>-n<span class="w"> </span>hermes<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>hermes-0<span class="w"> </span>-c<span class="w"> </span>hermes<span class="w"> </span>--<span class="w"> </span>tar<span class="w"> </span>-C<span class="w"> </span>/opt/data/home<span class="w"> </span>-cf<span class="w"> </span>-<span class="w"> </span>.ssh<span class="w"> </span><span class="p">|</span>
+<span class="w">  </span>kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span>-n<span class="w"> </span>hermes-5<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-i<span class="w"> </span>hermes-5-0<span class="w"> </span>-c<span class="w"> </span>hermes-5<span class="w"> </span>--<span class="w"> </span>tar<span class="w"> </span>-C<span class="w"> </span>/opt/data/home<span class="w"> </span>-xf<span class="w"> </span>-
+</code></pre></div>
+<p>Then <code>chmod 700 /opt/data/home/.ssh</code>, <code>chmod 600</code> on the key, and the <code>/opt/data/.ssh</code> symlink that
+<code>hermes-0</code> has. <code>known_hosts</code> arrives inside that tar and already covers <code>[git.grigri.cloud]:29518</code>, so
+confirm the offered host key against it (<code>ssh-keygen -lf</code>) instead of scanning the host fresh. The clone
+is <code>/opt/data/repos/forkline-ops</code>; <code>pull --ff-only</code> is the intended use and pushing from it is not.</p>
+<p><strong>The part that bites:</strong> the agent runs as <code>hermes</code> (uid 10000) whose passwd home is <code>/opt/data</code>, and
+<code>ssh</code> and <code>git</code> resolve the home directory from the <strong>passwd entry, not <code>$HOME</code></strong> — setting <code>HOME=...</code> on
+a <code>kubectl exec</code> (which lands in the container as root, home <code>/root</code>) does not redirect <code>~/.ssh</code>. The
+symptom is <code>Host key verification failed</code> even with a correct, well-permissioned <code>/opt/data/home/.ssh</code>.
+Run repository commands as the agent user instead:</p>
+<div class="highlight"><pre><span></span><code>kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-5<span class="w"> </span>hermes-5-0<span class="w"> </span>-c<span class="w"> </span>hermes-5<span class="w"> </span>--<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>runuser<span class="w"> </span>-u<span class="w"> </span>hermes<span class="w"> </span>--<span class="w"> </span>git<span class="w"> </span>-C<span class="w"> </span>/opt/data/repos/forkline-ops<span class="w"> </span>pull<span class="w"> </span>--ff-only
+</code></pre></div>
+<p>The git identity is <code>user.name</code>/<code>user.email</code> in <code>/opt/data/.gitconfig</code> (what the agent user reads), with
+a copy at <code>/opt/data/home/.gitconfig</code> matching <code>hermes-0</code>. The file and terminal tools granted on
+<code>telegram</code> and <code>cli</code> reach this key, so the clone is inside the owner-path blast radius described under
+"Tool surface and what the dashboard shows".</p>
+<h3 id="blog-topic-in-the-volume-config">BLOG topic in the volume config</h3>
+<p>The Telegram DM topic list lives in the <strong>volume</strong> config (<code>/opt/data/config.yaml</code>, under
+<code>platforms.telegram.extra.dm_topics</code>), not in the managed config. Shape (<code>chat_id</code> is the owner's user
+id, which in a private chat equals it; <code>thread_id</code> is the topic Bot API created):</p>
+<div class="highlight"><pre><span></span><code><span class="nt">platforms</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">telegram</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">extra</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">dm_topics</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">chat_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;CHAT_ID&gt;</span>
+<span class="w">          </span><span class="nt">topics</span><span class="p">:</span>
+<span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">BLOG</span>
+<span class="w">              </span><span class="nt">thread_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;THREAD_ID&gt;</span>
+</code></pre></div>
+<p><strong>Why it is not managed.</strong> The Telegram adapter reads its <code>extra.dm_topics</code> from the effective config
+and, for a named topic, reuses <code>thread_id</code> when the entry has one; otherwise it calls
+<code>createForumTopic</code> and saves the new id back into <code>/opt/data/config.yaml</code>
+(<code>_persist_dm_topic_thread_id</code>). The managed overlay replaces list-valued keys wholesale rather than
+merging into them, so a managed <code>dm_topics</code> entry shadows the volume entry and the saved <code>thread_id</code>
+is never seen. Declaring the topic in Git therefore recreated it on every start: three <code>BLOG</code> topics
+after three boots, each one overwriting the id saved by the last. The managed section now carries a
+comment only, and the volume entry holds the id, so restarts reuse the single topic.</p>
+<p><strong>Changing the topics.</strong> Edit the volume config — the owner-only dashboard (<code>hermes-5-users</code>; the file,
+config and environment pages are the owner's) or <code>kubectl --context=grigri exec -n hermes-5 hermes-5-0
+-c hermes-5 -- $EDITOR /opt/data/config.yaml</code> — keep <code>chat_id</code> equal to <code>TELEGRAM_HOME_CHANNEL</code>, drop
+<code>thread_id</code> to have Hermes create a fresh topic, then restart the gateway:</p>
+<div class="highlight"><pre><span></span><code>kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-5<span class="w"> </span>hermes-5-0<span class="w"> </span>-c<span class="w"> </span>hermes-5<span class="w"> </span>--<span class="w"> </span>pkill<span class="w"> </span>-f<span class="w"> </span><span class="s2">&quot;hermes gateway&quot;</span>
+</code></pre></div>
+<p>Set the file to <code>0640 hermes:hermes</code> if you touch it by hand. Removing a stray topic:
+<code>curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/deleteForumTopic" -d
+chat_id=$TELEGRAM_HOME_CHANNEL -d message_thread_id=&lt;ID&gt;</code> from inside the pod, so no token is
+entered on a workstation. Keep the newest id and delete the rest.</p>
+<p><strong>Caveat.</strong> <code>config.yaml</code> is on the PVC. A PVC recreated from scratch loses the pinned <code>thread_id</code> and
+Hermes creates a new topic on the next start (harmless, but it is a new thread); a restore from one of
+the daily ZFS snapshots keeps it.</p>
+<h3 id="tool-surface-and-what-the-dashboard-shows">Tool surface and what the dashboard shows</h3>
+<p>Worker output is untrusted text that reaches the agent through four entry points: the webhook route,
+Telegram, cron and the dashboard chat. The pod environment holds the Forkline token, the Telegram token,
+the route secret and the OIDC client secret. The machine tools are granted per entry point — only to the
+two the owner types into — so the paths a worker reaches still get nothing of that kind:</p>
+<ul>
+<li><code>platform_toolsets</code> pins <code>cli</code> (the dashboard chat) and <code>telegram</code> to
+  <code>[forkline, homelab-grafana, file, terminal, memory]</code>, and <code>webhook</code> and <code>cron</code> to <code>[forkline]</code>. A pin
+  is an allowlist, so the worker-carrying paths get no shell, no files and no memory: what a worker says
+  cannot be written down and read back into a later run. Resolved, they hold no native tool beyond the
+  harmless <code>clarify</code>.</li>
+<li><code>agent.disabled_toolsets</code> (subtracted last, for every platform) keeps web, search, browser, code
+  execution, skills management, delegation, session search, vision, cron tools and the rest off
+  everywhere, including on the two paths that now do have files and a shell.</li>
+</ul>
+<p><strong>Two details of how Hermes resolves that cost time.</strong></p>
+<ul>
+<li><strong><code>coding</code> and <code>debugging</code> had to leave <code>disabled_toolsets</code></strong> along with <code>file</code>, <code>terminal</code> and
+  <code>memory</code>. They are composites containing every file, terminal and memory tool, and the agent subtracts
+  the list at TOOL granularity (<code>tools/toolsets.py::_prune_toolsets_stripped_by_disabled</code> also drops a
+  toolset whose tools are all stripped). Keeping them makes the pin a silent no-op: it reads correctly in
+  the config and only <code>memory</code> comes through. Their other tools stay off through the individual entries,
+  which the test asserts (<code>web</code>, <code>browser</code>, <code>code_execution</code>, <code>skills</code>, <code>delegation</code>, <code>session_search</code>).</li>
+<li><strong>Memory is on, so the forks that write to it by themselves must not be.</strong> <code>memory.memory_enabled</code> and
+  <code>user_profile_enabled</code> are true with hermes-0's limits (<code>memory_char_limit: 2200</code>, <code>user_char_limit:
+  1375</code>, <code>flush_min_turns: 6</code>, <code>nudge_interval: 10</code>). <code>auxiliary.background_review.enabled</code>,
+  <code>curator.enabled</code> and <code>skills.creation_nudge_interval</code> deliberately stay <code>false</code>/<code>false</code>/<code>0</code>: background
+  review and the curator fork an agent with its own memory/skill whitelist that ignores both
+  <code>agent.disabled_toolsets</code> and the per-route <code>toolsets</code> pin, so they would capture worker text into
+  memory however the routes are pinned. The other instances keep them on.</li>
+</ul>
+<p><code>tests/test_hermes_toolsets.py</code> proves the result with the real Hermes code: the toolsets and the tool
+list per entry point, that the machine tools reach <code>cli</code> and <code>telegram</code> only and never the route, cron or
+webhook, and that nothing else arrived with them.</p>
+<p>Memory serves the owner's own work, not the Foreman's. That path is still stateless by pin and Forkline
+is still its ledger: the skill reads <code>list_events</code>, <code>get_task_result</code> and <code>list_tasks</code>, uses deterministic
+<code>h5-...</code> correlation ids and idempotency keys, and the owner can ask in Telegram to "catch up" after an
+outage. There is no reconcile cron job. What keeps the blog workflow from acting on its own — verify
+before acting — is a rule in the <code>forkline-blog</code> skill, not something the toolsets enforce; its pipeline
+record is private (<code>multivara/automations</code>, <code>playbooks/blog-pipeline/</code>) and not in this repository.</p>
+<p>What stays exposed:</p>
+<ul>
+<li><strong>The two MCP servers are the blast radius on the worker path.</strong> The Forkline token can start and stop
+  staging runners within the token's scopes and budget; the Grafana service account is a Viewer.</li>
+<li><strong>Files, a shell and memory on the owner's path.</strong> <code>telegram</code> and <code>cli</code> can read and write the pod as the
+  agent user (<code>hermes</code>, uid 10000, home <code>/opt/data</code>): the whole PVC, the SSH deploy key under
+  <code>/opt/data/home/.ssh</code>, the Forkline clone, the pod environment. Prompt injection reaching those two
+  paths therefore has real local effect — the containment is who may talk to them (<code>hermes-5-users</code>,
+  <code>TELEGRAM_ALLOWED_USERS</code>, owner only) and that worker text arrives on the pinned route instead.</li>
+<li><strong>Memory persists</strong> in <code>/opt/data/memories/</code> on the PVC and is carried between sessions. Nothing on the
+  worker path can write it (no memory tool there, and the auto-capture forks are off), so its content is
+  what the owner's own conversations put there.</li>
+<li><strong>Dashboard.</strong> <code>GET /api/config</code> returns the config with <code>${VAR}</code> expanded, so whoever can log in to
+  the dashboard reads the Forkline token and the route secret. Hermes has no header source that stays
+  unexpanded (<code>${env:VAR}</code> expands the same way and other sources are not resolved), so the mitigation is
+  access: only <code>hermes-5-users</code>, owner only, instead of the shared <code>hermes-users</code> whose members are
+  managed by hand and not recorded in Git. The dashboard's file, config and environment pages are the
+  owner's by the same rule. Other dashboard pages were not audited.</li>
+<li><strong>Not pinned away:</strong> <code>api_server</code> and <code>discord</code> are not enabled by this chart, but they are also not
+  pinned, so they take whatever <code>agent.disabled_toolsets</code> allows — which now includes file, terminal and
+  memory. Enabling either is a config change that widens the shell surface; the test records the current
+  answer rather than assuming the old one.</li>
+<li>Not restricted by config: the owner's own <code>kubectl exec</code> and dashboard access (by design), and the
+  receiver's shared connection slots (a flood of slow unsigned connections is cut at 10 s, but can still
+  delay a delivery; Forkline retries).</li>
+</ul>
+<h3 id="known-limits-not-changed-now">Known limits (not changed now)</h3>
+<ul>
+<li>Concurrent webhook runs can overshoot the prompt-level budget (3 workers, 8 per piece, 20 per day):
+  the limit is read by each run from Forkline, not enforced by a lock.</li>
+<li>The keeper uses the same Forkline token as the agent. A subscribe-only token for the keeper is a
+  follow-up that needs a fifth Vault entry.</li>
+<li>The gateway group (<code>mcp-gateway-agents</code>) also grants the Firecrawl and Context7 scopes
+  (owner-approved); the Foreman has no tool that uses them.</li>
+<li><code>advanced</code> (the model tier) is unconfirmed until first use.</li>
+<li><strong>Dashboard chat toolset.</strong> The chat in the dashboard is built by the TUI gateway (<code>tui_gateway</code>) from the
+  <code>cli</code> pin — <code>forkline</code>, <code>homelab-grafana</code>, <code>file</code>, <code>terminal</code>, <code>memory</code> — and it does <strong>not</strong> apply
+  <code>agent.disabled_toolsets</code>, so anything reachable there is reachable through the pin alone. <code>project</code> is
+  still disabled and the TUI catalog resolves to the file/terminal/memory tools (plus <code>process_manage</code>,
+  which registers with the terminal toolset). If loading the config throws it falls back to every toolset.
+  The <code>cli</code> pin is therefore the only control on that path, and the dashboard is owner only
+  (<code>hermes-5-users</code>). <code>test_hermes_toolsets.py</code> runs <code>tui_gateway</code>'s own toolset construction and asserts
+  the pin and that catalog; it cannot test the failure fallback.</li>
+<li><strong>Tool-surface tests run against a newer Hermes than the image.</strong> <code>/tmp/opencode/hermes-src</code> is not the
+  pinned tag: five of the original ten assertions fail against the <em>committed</em> config with that checkout,
+  and some pinned strings differ (per-route <code>toolsets</code> is keyed on <code>user_id</code> there, and it logs topic
+  reuse the deployed build does not). The expectations encode the intended resolution; re-check them
+  against the image's own release before trusting a green run as proof about the pod.</li>
+</ul>
+<h3 id="troubleshooting">Troubleshooting</h3>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause and fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hermes rejects the delivery, 401 "invalid signature", with <code>webhook-*</code> headers</td>
+<td>Hermes' webhook platform reads the Svix header names (<code>svix-*</code>), Forkline sends <code>webhook-*</code>. That is why the receiver sits in between and re-signs; never point Forkline at port 8644.</td>
+</tr>
+<tr>
+<td>The route's <code>events:</code> filter never matches</td>
+<td>Hermes reads the event type from <code>event_type</code> or <code>type</code>; Forkline bodies carry <code>name</code>. Filter on a body field instead (<code>filters</code> on <code>data.correlation_id</code>, as the route does).</td>
+</tr>
+<tr>
+<td>No events arrive after about a week</td>
+<td>A subscription made with a token lives at most 7 days. Keeper off or failing: <code>kubectl --context=grigri logs -n hermes-5 hermes-5-0 -c forkline-keeper</code>; resubscribe (step 9).</td>
+</tr>
+<tr>
+<td>Deliveries stopped, subscription listed as suspended</td>
+<td>Forkline suspends after 20 consecutive failed deliveries (and at once on a 410). Fix the cause (receiver down, wrong secret, 4xx/5xx), then subscribe again. Failed signatures from unsigned traffic are limited in their own bucket and never count against signed deliveries.</td>
+</tr>
+<tr>
+<td><code>forkline</code> CLI refuses to create the token or subscription</td>
+<td>CLI v0.86.0 rejects the events scope: create the token in the staging web UI.</td>
+</tr>
+<tr>
+<td>Grafana tools missing or their calls refused</td>
+<td><code>hermes-5-mcp</code> missing from <code>serviceMembers</code>, the <code>mcp-gateway-token</code> init container failed, or <code>/opt/data/mcp-tokens/homelab-grafana.json</code> missing: check the init container log.</td>
+</tr>
+<tr>
+<td>A new Grafana user "hermes-5-mcp" appears</td>
+<td>Expected: the first call auto-creates a Viewer (<code>auth.jwt</code> auto sign-up).</td>
+</tr>
+<tr>
+<td>Pod in <code>CreateContainerConfigError</code></td>
+<td>A Vault entry is missing or misnamed (<code>kubectl --context=grigri describe externalsecret -n hermes-5</code>).</td>
+</tr>
+<tr>
+<td>Agent answers 401 from <code>isidoro.grigri.cloud</code>, or "model not found"</td>
+<td><code>auth.json</code> missing, wrong or root-owned, or the tier does not exist: see "Model provider: Isidoro".</td>
+</tr>
+<tr>
+<td><code>hermes-5.internal.grigri.cloud</code> does not resolve</td>
+<td>The <code>external-dns.kubernetes.io/enabled: "true"</code> annotation is missing on the HTTPRoute (no wildcard DNS).</td>
+</tr>
+<tr>
+<td>Kanidm refuses the dashboard login</td>
+<td>Your account is not in <code>hermes-5-users</code> (step 8).</td>
+</tr>
+<tr>
+<td>Dashboard login fails with <code>Unknown provider in cookie: 'self-hosted\\073state=...</code></td>
+<td>An Envoy OIDC <code>SecurityPolicy</code> is on the route: remove it (<a href="../../troubleshooting/envoy-oidc-breaks-quoted-app-cookies/">details</a>).</td>
+</tr>
+</tbody>
+</table>
+<h3 id="to-verify-on-the-first-live-delivery">To verify on the first live delivery</h3>
+<p>Checked on 2026-12-13 by the subscription's verification round-trip (Forkline control plane log:
+<code>answered an event subscription verification request ... result="ok"</code>; receiver log: <code>answered
+subscription verification</code>), which is a real delivery from the Forkline worker to the receiver:</p>
+<ul class="task-list">
+<li class="task-list-item"><input type="checkbox" disabled checked/> The Forkline worker reaches the receiver: port 443 admitted by the egress policy, the denied-range
+      carve-out effective.</li>
+<li class="task-list-item"><input type="checkbox" disabled checked/> DNS for <code>hermes-5.internal.grigri.cloud</code> resolves from the Forkline namespace (<code>calypso</code>).</li>
+<li class="task-list-item"><input type="checkbox" disabled checked/> TLS: the internal gateway's certificate is accepted by the delivery worker.</li>
+<li class="task-list-item"><input type="checkbox" disabled checked/> Kata: the receiver's httpGet probes pass under the Kata runtime (pod stays Ready, 4 containers).</li>
+</ul>
+<p>Still open until the first real task event:</p>
+<ul class="task-list">
+<li class="task-list-item"><input type="checkbox" disabled/> The <code>subPath</code> mount of <code>/etc/hermes/config.yaml</code> is the managed file Hermes reads (agent log shows the
+      <code>forkline</code> route and both MCP servers).</li>
+<li class="task-list-item"><input type="checkbox" disabled/> One real event produces exactly one run, and a replayed delivery answers <code>duplicate</code>.</li>
+<li class="task-list-item"><input type="checkbox" disabled/> Port 10443 (the second port the egress policy admits) is exercised: nothing used it yet.</li>
+</ul>
+<p>Also seen at the first start (harmless so far): the agent container logs <code>config predates version 12 ...
+can no longer be auto-migrated</code> for the volume's seeded <code>config.yaml</code>; the managed config is unaffected.</p>
+<h3 id="design-notes">Design notes</h3>
+<ul>
+<li><strong>Why a receiver in front of Hermes.</strong> Forkline signs with Standard Webhooks (<code>webhook-*</code> headers) and
+  verifies every new subscription with a challenge that must be echoed within 5 s. Hermes validates the
+  same HMAC scheme under the Svix names but cannot echo a challenge. The receiver answers Forkline 2xx
+  only after Hermes accepted the event, so a Hermes restart makes Forkline retry (30 s, 2 min, 5 min,
+  10 min) instead of losing it.</li>
+<li><strong>Event data is untrusted.</strong> The route's toolset is the <code>forkline</code> MCP server only, and the route
+  prompt contains ids only (never <code>error_message</code>). Memory exists on this instance now, but the route
+  carries no memory tool and the auto-capture forks are off, so an event cannot write it; that is what
+  makes enabling <code>memory</code> on <code>cli</code>/<code>telegram</code> compatible with the worker path.</li>
+<li><strong>Only <code>/hooks/forkline</code> bypasses the dashboard.</strong> Everything else on the host goes to the dashboard
+  and its own OIDC login, except the public paths listed in "Create <code>values.yaml</code>" above.
+  No NetworkPolicy, like <code>hermes</code> to <code>hermes-4</code> (an LLM harness would normally get one, see
+  <code>docs/conventions/deploying-new-apps.md</code> 2.7, but ingress isolation is off cluster-wide and the
+  existing instances have none; revisit for all instances together).</li>
+</ul>
+<h2 id="common-pitfalls">Common Pitfalls</h2>
+<h3 id="dashboard-login-fails-unknown-provider-in-cookie">Dashboard Login Fails: <code>Unknown provider in cookie</code></h3>
+<p>An Envoy Gateway OIDC <code>SecurityPolicy</code> is on the dashboard route. <strong>Solution</strong>: remove it, the
+dashboard has its own OIDC login. See
+<a href="../../troubleshooting/envoy-oidc-breaks-quoted-app-cookies/">Envoy OIDC breaks quoted app cookies</a>.</p>
+<h3 id="argocd-shared-resource-conflicts">ArgoCD Shared Resource Conflicts</h3>
+<p>If RBAC Roles have the same name across instances (e.g., <code>hermes-agent-radarr</code> in both <code>hermes</code> and <code>hermes-2</code>), ArgoCD reports <code>SharedResourceWarning</code> and the app stays <code>OutOfSync</code>. <strong>Solution</strong>: Use unique Role names per instance (<code>hermes-N-agent-*</code>).</p>
+<h3 id="dashboard-refuses-to-bind-no-auth-provider">Dashboard Refuses to Bind (No Auth Provider)</h3>
+<p>Dashboard logs <code>Refusing to bind dashboard to 0.0.0.0</code> and the route returns 502. <strong>Solution</strong>: Ensure <code>HERMES_DASHBOARD_OIDC_ISSUER</code> is set and the Kanidm OAuth2 client is registered with the correct origin and redirect URL.</p>
+<h3 id="kanidm-rejects-redirect-uri">Kanidm Rejects Redirect URI</h3>
+<p>Login redirects to Kanidm but shows an error. <strong>Solution</strong>: Set <code>HERMES_DASHBOARD_PUBLIC_URL</code> to the exact external URL (with <code>https://</code>). Kanidm requires an exact match.</p>
+<h3 id="telegram-bot-not-responding">Telegram Bot Not Responding</h3>
+<p>Gateway logs show <code>No messaging platforms enabled</code>. <strong>Solution</strong>: Ensure <code>.env</code> file has <code>TELEGRAM_BOT_TOKEN</code> set and the file is readable by the hermes user. Restart the gateway after changes.</p>
+<h3 id="oidc-issuer-must-be-unique">OIDC Issuer Must Be Unique</h3>
+<p>Each instance needs its own Kanidm OAuth2 client with a unique issuer URL (<code>openid/hermes-N</code>). Sharing the same issuer across instances causes redirect conflicts.</p>
+<h2 id="checklist">Checklist</h2>
+<ul class="task-list">
+<li class="task-list-item"><input type="checkbox" disabled/> Kanidm users are members of <code>hermes-users</code> (shared, <code>hermes</code> to <code>hermes-4</code>) or of the instance's own group (<code>hermes-5-users</code>)</li>
+<li class="task-list-item"><input type="checkbox" disabled/> DNS propagated for <code>hermes-N.internal.grigri.cloud</code></li>
+<li class="task-list-item"><input type="checkbox" disabled/> Route <code>Accepted</code> and no <code>SecurityPolicy</code> on it (<code>kubectl --context=grigri get httproute,securitypolicy -n hermes-N</code>)</li>
+<li class="task-list-item"><input type="checkbox" disabled/> Dashboard accessible at <code>https://hermes-N.internal.grigri.cloud</code></li>
+<li class="task-list-item"><input type="checkbox" disabled/> OIDC login works (Kanidm OAuth2 client registered)</li>
+<li class="task-list-item"><input type="checkbox" disabled/> Inference provider configured: <code>auth.json</code> copied and the Isidoro one-shot answers ("Model provider: Isidoro")</li>
+<li class="task-list-item"><input type="checkbox" disabled/> Required skills/plugins enabled</li>
+<li class="task-list-item"><input type="checkbox" disabled/> Messaging channels connected (if needed)</li>
+<li class="task-list-item"><input type="checkbox" disabled/> Required standalone CLI tools and their configuration are stored under <code>/opt/data</code></li>
+</ul>
+<h2 id="useful-commands">Useful Commands</h2>
+<div class="highlight"><pre><span></span><code><span class="c1"># Check pod status</span>
+kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span>get<span class="w"> </span>pod/hermes-N-0<span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>-o<span class="w"> </span>wide
+
+<span class="c1"># View logs</span>
+kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span>logs<span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>hermes-N-0<span class="w"> </span>--tail<span class="o">=</span><span class="m">50</span><span class="w"> </span>-f
+
+<span class="c1"># Open interactive session</span>
+kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>-it<span class="w"> </span>hermes-N-0<span class="w"> </span>--<span class="w"> </span>/opt/hermes/.venv/bin/hermes
+
+<span class="c1"># Health check</span>
+kubectl<span class="w"> </span>--context<span class="o">=</span>grigri<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-n<span class="w"> </span>hermes-N<span class="w"> </span>hermes-N-0<span class="w"> </span>--<span class="w"> </span>/opt/hermes/.venv/bin/hermes<span class="w"> </span>doctor
+</code></pre></div>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "../..", "features": ["navigation.indexes", "navigation.expand", "search.highlight", "search.share"], "search": "../../assets/javascripts/workers/search.b8dbb3d2.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.1e8ae164.min.js"></script>
+      
+    
+  </body>
+</html>
