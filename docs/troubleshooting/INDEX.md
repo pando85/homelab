@@ -9,12 +9,12 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 ## Table of Contents
 
 - [Kubernetes & GitOps](#kubernetes--gitops) (19 entries)
-- [ArgoCD](#argocd) (7 entries)
+- [ArgoCD](#argocd) (8 entries)
 - [Monitoring & Observability](#monitoring--observability) (10 entries)
 - [Networking](#networking) (13 entries)
 - [Storage & Backup](#storage--backup) (14 entries)
 - [Ansible & Infrastructure](#ansible--infrastructure) (2 entries)
-- [LLM Infrastructure](#llm-infrastructure) (3 entries)
+- [LLM Infrastructure](#llm-infrastructure) (4 entries)
 - [Desktop & Home](#desktop--home) (18 entries)
 - [Applications](#applications) (17 entries)
 
@@ -161,6 +161,14 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   one-time patch (or drop the stale entry); operator-generated objects (Ingress from Kanidm/Vault
   `spec.ingress`) need the operator or a one-off cleanup. See
   `docs/troubleshooting/argocd-ssa-stale-field-manager.md`
+
+- An app stuck `OutOfSync` with `operationState.phase: Running` while "the change seems applied": ArgoCD
+  applies resources independently, so one invalid resource (e.g. a StatefulSet with a duplicate
+  `volumeMounts[].mountPath` from app-template `advancedMounts` mounting the same path from two persistence
+  items) fails while the ConfigMap syncs; reloader then restarts the pod from the OLD workload spec, so it
+  has the new config but not the new init containers. Read
+  `.status.operationState.syncResult.resources[].message` for the failed resource. See
+  `docs/troubleshooting/argocd-partial-sync-invalid-resource.md`
 
 ## Monitoring & Observability
 
@@ -429,6 +437,13 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   copy working config from another instance, ensure `base_url` is set in auth.json, delete
   `state.db`, and **delete the pod** (don't just pkill). See
   `docs/troubleshooting/hermes-authentication-credential-issues.md`
+
+- Hermes `cron.allow_agent_scheduling: true` alone is a no-op: the gate only drops Hermes' built-in cron
+  denylist, but `agent.disabled_toolsets` (user denylist) layers on top and `platform_toolsets` is an
+  allowlist — `cronjob` must also leave the denylist and join the `cli`/`telegram`/`cron` pins. The gate
+  governs cron-spawned runs only; scheduling from chat is the platform pins. Removing a toolset from the
+  global denylist widens unpinned platforms (`api_server`/`discord`). Prove the surface with
+  `apps/hermes-5/tests/test_hermes_toolsets.py`. See `docs/deployment/hermes-agent.md` ("Tool surface")
 
 ## Desktop & Home
 
