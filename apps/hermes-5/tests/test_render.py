@@ -71,7 +71,8 @@ class RenderTest(unittest.TestCase):
     def test_model_provider_is_isidoro_advanced_and_carries_no_credential(self):
         cfg = yaml.safe_load(self.docs[("ConfigMap", "hermes-5-managed")]["data"]["config.yaml"])
         self.assertEqual((cfg["model"]["default"], cfg["model"]["provider"]), ("advanced", "custom:isidoro"))
-        self.assertEqual(cfg["custom_providers"], [{"name": "isidoro", "base_url": "https://isidoro.grigri.cloud/v1"}])
+        self.assertEqual(cfg["custom_providers"], [{"name": "isidoro", "base_url": "https://isidoro.grigri.cloud/v1",
+                                                    "models": {"advanced": {"supports_vision": True}}}])
         # the key comes from auth.json on the volume, like on hermes-2/3/4: no Vault entry, no env
         for secret in (d for k, d in self.docs.items() if k[0] == "ExternalSecret"):
             for item in secret["spec"]["data"]:
@@ -128,26 +129,56 @@ class RenderTest(unittest.TestCase):
             values = yaml.safe_load(fh)
         self.assertIn("hermes-5-mcp", values["kanidm"]["workloadGroup"]["serviceMembers"])
 
-    def test_managed_config_has_exactly_two_mcp_servers(self):
+    def test_managed_config_has_exactly_three_mcp_servers(self):
         cfg = yaml.safe_load(self.docs[("ConfigMap", "hermes-5-managed")]["data"]["config.yaml"])
-        self.assertEqual(sorted(cfg["mcp_servers"]), ["forkline", "homelab-grafana"])
+        self.assertEqual(sorted(cfg["mcp_servers"]), ["forkline", "homelab-forgejo", "homelab-grafana"])
         route = cfg["platforms"]["webhook"]["extra"]["routes"]["forkline"]
         # the route carries the Forkline server only: no terminal, files, web and no memory
         self.assertEqual(route["toolsets"], ["forkline"])
         self.assertEqual(cfg["platform_toolsets"]["cron"], ["forkline"])
-        # output preferences are the owner's, and nothing persists worker text
+        # output preferences are the owner's, and nothing persists worker text on its own
         self.assertEqual(cfg["display"]["tool_progress"], "off")
         self.assertIs(cfg["streaming"]["enabled"], True)
         self.assertIs(cfg["auxiliary"]["background_review"]["enabled"], False)
         self.assertIs(cfg["curator"]["enabled"], False)
-        self.assertEqual((cfg["memory"]["memory_enabled"], cfg["memory"]["nudge_interval"]), (False, 0))
+        # memory is on for the human-driven paths (owner decision 2026-12-19); the worker paths
+        # never get the memory toolset, so worker text cannot persist
+        self.assertEqual((cfg["memory"]["memory_enabled"], cfg["memory"]["nudge_interval"]), (True, 10))
         self.assertEqual(cfg["skills"]["creation_nudge_interval"], 0)
         self.assertEqual(cfg["agent"]["max_turns"], 200)
-        self.assertEqual(cfg["platform_toolsets"]["telegram"], ["forkline", "homelab-grafana"])
-        for dangerous in ("terminal", "file", "web", "browser", "code_execution", "memory", "skills"):
-            self.assertIn(dangerous, cfg["agent"]["disabled_toolsets"])
+        human = ["forkline", "homelab-grafana", "homelab-forgejo", "file", "terminal", "memory"]
+        self.assertEqual(cfg["platform_toolsets"]["telegram"], human)
+        self.assertEqual(cfg["platform_toolsets"]["cli"], human)
+        # the machine tools reach the human paths through the platform pins, not by being
+        # globally enabled; the composites that would undo the pin stay out of disabled_toolsets
+        disabled = cfg["agent"]["disabled_toolsets"]
+        for dangerous in ("web", "browser", "code_execution", "skills"):
+            self.assertIn(dangerous, disabled)
+        for machine in ("terminal", "file", "memory", "coding", "debugging"):
+            self.assertNotIn(machine, disabled)
         self.assertEqual(cfg["platforms"]["webhook"]["extra"]["host"], "127.0.0.1")
         self.assertNotIn("whsec_", self.docs[("ConfigMap", "hermes-5-managed")]["data"]["config.yaml"])
+
+    def test_forgejo_mcp_uses_the_scoped_pat_from_vault_and_only_on_human_paths(self):
+        cfg = yaml.safe_load(self.docs[("ConfigMap", "hermes-5-managed")]["data"]["config.yaml"])
+        forgejo = cfg["mcp_servers"]["homelab-forgejo"]
+        self.assertEqual(forgejo["url"], "https://mcp.grigri.cloud/forgejo/mcp")
+        # passthrough route: the PAT is the Bearer on every request, resolved from the env
+        self.assertEqual(forgejo["headers"], {"Authorization": "Bearer ${FORGEJO_TOKEN}"})
+        self.assertIs(forgejo["enabled"], True)
+        secrets = {k[1]: d for k, d in self.docs.items() if k[0] == "ExternalSecret"}
+        agent = {d["secretKey"]: (d["remoteRef"]["key"], d["remoteRef"]["property"])
+                 for d in secrets["hermes-5-hermes-env"]["spec"]["data"]}
+        self.assertEqual(agent["FORGEJO_TOKEN"], ("/hermes-5/forgejo-token", "token"))
+        # only the agent container gets it: never the receiver or the keeper
+        for name in ("hermes-5-forkline-receiver", "hermes-5-forkline-keeper"):
+            keys = {d["secretKey"] for d in secrets[name]["spec"]["data"]}
+            self.assertNotIn("FORGEJO_TOKEN", keys)
+        # worker-carrying entry points stay at Forkline alone
+        self.assertNotIn("homelab-forgejo", cfg["platform_toolsets"]["webhook"])
+        self.assertNotIn("homelab-forgejo", cfg["platform_toolsets"]["cron"])
+        self.assertNotIn("homelab-forgejo",
+                         cfg["platforms"]["webhook"]["extra"]["routes"]["forkline"]["toolsets"])
 
     def test_foreman_routing_is_wired_end_to_end(self):
         cfg = yaml.safe_load(self.docs[("ConfigMap", "hermes-5-managed")]["data"]["config.yaml"])

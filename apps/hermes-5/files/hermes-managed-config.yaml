@@ -118,6 +118,18 @@ mcp_servers:
     enabled: true
     timeout: 120
     connect_timeout: 60
+  # Grigri Forgejo through the homelab MCP gateway. The route is passthrough (Option C in
+  # planning/forgejo-mcp-deployment.md): a dedicated scoped Forgejo PAT
+  # (secret/hermes-5/forgejo-token, scopes read/write:repository read/write:issue read:user)
+  # is forwarded as the Bearer on every request; Forgejo validates each call. Same env-var
+  # pattern as the Forkline token above, no OAuth flow needed.
+  homelab-forgejo:
+    url: https://mcp.grigri.cloud/forgejo/mcp
+    headers:
+      Authorization: "Bearer ${FORGEJO_TOKEN}"
+    enabled: true
+    timeout: 120
+    connect_timeout: 60
 
 # Tool surface of every entry point. Untrusted worker output reaches the agent through the webhook
 # route, Telegram, cron and the dashboard chat, and the pod environment holds the Forkline token,
@@ -174,9 +186,9 @@ agent:
     - safe
 
 platform_toolsets:
-  # the human-driven entry points: the two MCP servers plus files, shell and memory
-  cli: [forkline, homelab-grafana, file, terminal, memory]
-  telegram: [forkline, homelab-grafana, file, terminal, memory]
+  # the human-driven entry points: the three MCP servers plus files, shell and memory
+  cli: [forkline, homelab-grafana, homelab-forgejo, file, terminal, memory]
+  telegram: [forkline, homelab-grafana, homelab-forgejo, file, terminal, memory]
   # worker text arrives here: the Forkline server only, never the machine tools
   webhook: [forkline]
   cron: [forkline]

@@ -29,13 +29,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hermes_source  # noqa: E402
 
 MANAGED = os.path.join(hermes_source.CHART, "files", "hermes-managed-config.yaml")
-MCP = {"forkline", "homelab-grafana"}
+MCP = {"forkline", "homelab-grafana", "homelab-forgejo"}
 # the machine tools: granted to the two entry points a human drives, never to the worker-carrying ones
 MACHINE = {"file", "terminal", "memory"}
-MACHINE_TOOLS = {"memory", "patch", "read_file", "search_files", "terminal", "write_file"}
-# the terminal toolset's full static list: process_manage is registered with it, and the TUI gateway
-# catalog (built without agent.disabled_toolsets) shows it even where the runtime gates it out
-TUI_MACHINE_CATALOG = MACHINE_TOOLS | {"process_manage"}
+MACHINE_TOOLS = {"memory", "patch", "process", "read_file", "search_files", "terminal", "write_file"}
+# the terminal toolset's full static list: process is registered with it (it replaces the older
+# process_manage in this release), and the TUI gateway catalog (built without
+# agent.disabled_toolsets) shows it even where the runtime gates it out. The pinned release's TUI
+# gateway also adds the GUI `project` surface (project_list/create/switch: named-workspace
+# management, no shell/file/web) unconditionally.
+TUI_MACHINE_CATALOG = MACHINE_TOOLS | {"project_create", "project_list", "project_switch"}
 HUMAN_ENTRY_POINTS = ("cli", "telegram")
 WORKER_ENTRY_POINTS = ("webhook", "cron", "route")
 # natives that may remain; the rest of the native tool surface is the thing under test
@@ -186,7 +189,7 @@ class ToolsetTest(unittest.TestCase):
         """The TUI gateway ignores agent.disabled_toolsets: the `cli` pin is the only control there."""
         tui = self.managed["tui"]
         self.assertIsNotNone(tui["toolsets"], "tui_gateway fell back to every toolset")
-        self.assertEqual(set(tui["toolsets"]), MCP | MACHINE)
+        self.assertEqual(set(tui["toolsets"]), MCP | MACHINE | {"project"})
         # the tool_search bridge reaches exactly the machine tools and nothing else (no web, no
         # code execution, no skills, no delegation: those stay individually disabled)
         self.assertEqual(set(tui["catalog"]), TUI_MACHINE_CATALOG)
