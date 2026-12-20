@@ -546,6 +546,15 @@ mqtt:
       payload_available: online
       payload_not_available: offline
 
+    # Text error codes do not reach Prometheus, so this on/off copy drives HeatPumpError.
+    - name: Aquarea Error Active
+      unique_id: aquarea_error_active
+      state_topic: "panasonic_heat_pump/main/Error"
+      value_template: "{{ 'ON' if value | trim not in ('No error', '') else 'OFF' }}"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
   sensor:
     #TOP1 - Pumpflow
     - name: Aquarea Pump Flow
