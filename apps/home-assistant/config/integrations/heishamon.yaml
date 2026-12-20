@@ -787,6 +787,51 @@ mqtt:
       state_class: "measurement"
       force_update: true
 
+    # XTOP0-XTOP5 - extra data block, 1 W resolution (GoHeishaMon >= 2.2.4). Only K/L/M series
+    # pumps send it; on the current J-series pump these stay unknown and TOP15/16/38-41 above
+    # carry the power. A raw 0 is published as -1.
+    - name: Aquarea Heat Power Consumed Extra
+      unique_id: aquarea_heat_power_consumed_extra
+      state_topic: "panasonic_heat_pump/extra/Heat_Power_Consumption_Extra"
+      unit_of_measurement: "W"
+      device_class: "power"
+      state_class: "measurement"
+
+    - name: Aquarea Cool Power Consumed Extra
+      unique_id: aquarea_cool_power_consumed_extra
+      state_topic: "panasonic_heat_pump/extra/Cool_Power_Consumption_Extra"
+      unit_of_measurement: "W"
+      device_class: "power"
+      state_class: "measurement"
+
+    - name: Aquarea DHW Power Consumed Extra
+      unique_id: aquarea_dhw_power_consumed_extra
+      state_topic: "panasonic_heat_pump/extra/DHW_Power_Consumption_Extra"
+      unit_of_measurement: "W"
+      device_class: "power"
+      state_class: "measurement"
+
+    - name: Aquarea Heat Power Produced Extra
+      unique_id: aquarea_heat_power_produced_extra
+      state_topic: "panasonic_heat_pump/extra/Heat_Power_Production_Extra"
+      unit_of_measurement: "W"
+      device_class: "power"
+      state_class: "measurement"
+
+    - name: Aquarea Cool Power Produced Extra
+      unique_id: aquarea_cool_power_produced_extra
+      state_topic: "panasonic_heat_pump/extra/Cool_Power_Production_Extra"
+      unit_of_measurement: "W"
+      device_class: "power"
+      state_class: "measurement"
+
+    - name: Aquarea DHW Power Produced Extra
+      unique_id: aquarea_dhw_power_produced_extra
+      state_topic: "panasonic_heat_pump/extra/DHW_Power_Production_Extra"
+      unit_of_measurement: "W"
+      device_class: "power"
+      state_class: "measurement"
+
     #TOP42 - Z1 water target temperature
     - name: Aquarea Z1 Water Target Temperature
       state_topic: "panasonic_heat_pump/main/Z1_Water_Target_Temp"
