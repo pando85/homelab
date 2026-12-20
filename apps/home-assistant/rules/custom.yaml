@@ -35,6 +35,24 @@
   for: 5m
   labels:
     severity: warning
+- alert: HeatPumpLowRefrigerantPressure
+  # TOP66 Low_Pressure is the suction-side refrigerant pressure in kgf/cm2. The J-series unit reports
+  # 0 (not measured: 0 for the whole of December 2026), so the rule ignores 0 and only arms on a unit
+  # that measures it. A low suction pressure with the compressor running points to refrigerant loss
+  # or a blocked or iced evaporator; R32 stays well above 2 kgf/cm2 in normal operation.
+  expr: |
+    (max(hass_sensor_unit_kgf_per_cm2{entity="sensor.aquarea_low_pressure"}) > 0 < 2)
+    and on ()
+    (max(hass_sensor_unit_hz{entity="sensor.aquarea_compressor_frequency"}) > 0)
+  annotations:
+    summary: The heat pump suction pressure is abnormally low
+    description: |
+      The Aquarea low (suction) refrigerant pressure has been {{ $value }} kgf/cm2 for 10 minutes
+      with the compressor running. Check for an iced or blocked outdoor coil and for refrigerant
+      loss, and watch for an error code on the unit.
+  for: 10m
+  labels:
+    severity: warning
 - alert: VacuumCleaningRequired
   # Vacuum robot needs around 45 minutes for cleaning the main rooms.
   expr: sum(sum_over_time(hass_binary_sensor_state{entity="binary_sensor.valetudo_cleaning"}[1w])) < 45
