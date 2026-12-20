@@ -757,6 +757,18 @@ mqtt:
       unit_of_measurement: "°C"
       state_class: "measurement"
 
+    #TOP34 - Z2 Heat request temp
+    - name: Aquarea Z2 Heat Request Temperature
+      state_topic: "panasonic_heat_pump/main/Z2_Heat_Request_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
+
+    #TOP35 - Z2 Cool request temp
+    - name: Aquarea Z2 Cool Request Temperature
+      state_topic: "panasonic_heat_pump/main/Z2_Cool_Request_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
+
     # TOP36/TOP37 (Z1/Z2 water temperature) omitted: no zone water probes are fitted and HeishaMon
     # reports -78.
 
@@ -798,6 +810,12 @@ mqtt:
       unit_of_measurement: "°C"
       state_class: "measurement"
 
+    #TOP42 - Z2 water target temperature
+    - name: Aquarea Z2 Water Target Temperature
+      state_topic: "panasonic_heat_pump/main/Z2_Water_Target_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
+
     #TOP44 - Last active error
     - name: Aquarea Last Error
       state_topic: "panasonic_heat_pump/main/Error"
@@ -818,10 +836,21 @@ mqtt:
       unit_of_measurement: "°C"
       state_class: "measurement"
 
+    #TOP52 - Defrost temp
+    - name: Aquarea Defrost Temperature
+      state_topic: "panasonic_heat_pump/main/Defrost_Temp"
+      unit_of_measurement: "°C"
+
     #TOP53 - Eva Outlet temp
     - name: Aquarea Eva Outlet Temperature
       state_topic: "panasonic_heat_pump/main/Eva_Outlet_Temp"
       unit_of_measurement: "°C"
+
+    #TOP54 - Bypass Outlet temp
+    - name: Aquarea Bypass Outlet Temperature
+      state_topic: "panasonic_heat_pump/main/Bypass_Outlet_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
 
     #TOP55 - lpm temp
     - name: Aquarea Ipm Temperature
@@ -874,6 +903,12 @@ mqtt:
       unit_of_measurement: "R/min"
       state_class: "measurement"
 
+    #TOP63 - Fan2 speed
+    - name: Aquarea Fan 2 Speed
+      state_topic: "panasonic_heat_pump/main/Fan2_Motor_Speed"
+      unit_of_measurement: "R/min"
+      state_class: "measurement"
+
     #TOP64 - High pressure
     - name: Aquarea High pressure
       state_topic: "panasonic_heat_pump/main/High_Pressure"
@@ -884,6 +919,12 @@ mqtt:
     - name: Aquarea Pump Speed
       state_topic: "panasonic_heat_pump/main/Pump_Speed"
       unit_of_measurement: "R/min"
+      state_class: "measurement"
+
+    #TOP66 - Low pressure
+    - name: Aquarea Low pressure
+      state_topic: "panasonic_heat_pump/main/Low_Pressure"
+      unit_of_measurement: "Kgf/cm2"
       state_class: "measurement"
 
     #TOP67 - Compressor Current
@@ -948,7 +989,7 @@ mqtt:
       payload_not_available: offline
 
     # Topics GoHeishaMon publishes that had no entity yet (added 2026-12-20). Zone 2 is not
-    # installed, so its curve points are left out.
+    # active, so its curve points are left out.
     - name: Aquarea Pump Duty
       unique_id: aquarea_pump_duty
       state_topic: "panasonic_heat_pump/main/Pump_Duty"

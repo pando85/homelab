@@ -69,7 +69,7 @@ target and `SetZ1HeatRequestTemperature` does not set it. The fork does not publ
 | Read Z1 water target | `sensor.aquarea_z1_water_target_temperature` | `main/Z1_Water_Target_Temp` | The effective target (`:750`) |
 | Read outlet target / actual | `sensor.aquarea_outlet_target_temperature`, `sensor.aquarea_outlet_temperature` | `main/Main_Target_Temp`, `main/Main_Outlet_Temp` | Main target also follows the tank target in DHW |
 | Read Z1 curve points | `sensor.aquarea_z1_heat_curve_{target_high,target_low,outside_high,outside_low}_temperature` | `main/Z1_Heat_Curve_*` | Read only (`:679-700`) |
-| Z2 equivalents | `input_number.heishamon_heatshift_z2` | `commands/SetZ2HeatRequestTemperature` | Zone 2 is not active (`Zones_State` = 0); its `sensor.aquarea_z2_*` entities were removed on 2026-12-20 |
+| Z2 equivalents | `input_number.heishamon_heatshift_z2`, `sensor.aquarea_z2_*` | `commands/SetZ2HeatRequestTemperature` | Zone 2 is not active (`Zones_State` = 0) |
 | Cooling request | `input_number.heishamon_coolshift_z{1,2}` | `commands/SetZ{1,2}CoolRequestTemperature` | Same range |
 | Operating mode | `input_select.heishamon_heatmode`, `sensor.aquarea_mode`, `sensor.aquarea_mode_code` | `commands/SetOperationMode`, `main/Operating_Mode_State` | Driven by AppDaemon climate control (`Heat+DHW` / `DHW`) |
 | Quiet mode | `input_select.heishamon_quietmode`, `sensor.aquarea_quiet_mode` | `commands/SetQuietMode`, `main/Quiet_Mode_Level` | `Off`, 1, 2, 3 |
