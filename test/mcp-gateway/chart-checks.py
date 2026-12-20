@@ -117,8 +117,8 @@ def main():
             check(f"{chart}: renders fail-closed (routes: [])", cfg.get("routes") == [],
                   f"routes={cfg.get('routes')!r}")
         else:
-            check(f"{chart}: renders with approved routes (context7 + grafana + firecrawl)",
-                  len(cfg.get("routes", [])) >= 3,
+            check(f"{chart}: renders with approved routes (context7 + grafana + firecrawl + forgejo)",
+                  len(cfg.get("routes", [])) >= 4,
                   f"routes={len(cfg.get('routes', []))}")
         check(f"{chart}: admin listener off", cfg["config"].get("adminAddr") == "off")
         check(f"{chart}: no committed session key in the rendered config",
@@ -126,17 +126,20 @@ def main():
               "the key must come from the SESSION_KEY env var")
         # Check the rendered Deployment image, not just values.yaml, because the public
         # chart uses an official upstream chart dependency and may not have an explicit
-        # tag in values.yaml. The effective image must be v1.7.0.
+        # tag in values.yaml. The effective image must be an explicit semver pin;
+        # Renovate bumps the version, so no exact version is asserted here.
         dep = find(docs, "Deployment")
         containers = (dep or {}).get("spec", {}).get("template", {}).get("spec", {}).get("containers", [])
         images = [c.get("image", "") for c in containers]
-        has_v170 = any("v1.7.0" in img or ":v1.7.0" in img for img in images)
-        check(f"{chart}: effective image pinned to v1.7.0 (rendered Deployment)",
-              has_v170,
+        pinned = bool(images) and all(
+            re.fullmatch(r"cr\.agentgateway\.dev/agentgateway:v\d+\.\d+\.\d+", img)
+            for img in images)
+        check(f"{chart}: effective image is an explicit semver pin (rendered Deployment)",
+              pinned,
               f"images={images}")
         # Renovate hint is required when there's an explicit tag in values.yaml.
         # Charts using upstream dependencies may not have explicit tags.
-        has_explicit_tag = "tag: v1.7.0" in vals
+        has_explicit_tag = re.search(r"tag:\s*v\d", vals) is not None
         has_renovate = "renovate: datasource=docker depName=cr.agentgateway.dev/agentgateway" in vals
         check(f"{chart}: renovate hint present when explicit tag in values.yaml",
               not has_explicit_tag or has_renovate,
@@ -303,6 +306,9 @@ def main():
     check("mcp-gateway: humanScopeMap has mcp-firecrawl-users group",
           "mcp-firecrawl-users" in pub_hsm_block,
           pub_hsm_block[:120] or "not found")
+    check("mcp-gateway: humanScopeMap has mcp-playwright-users group",
+          "mcp-playwright-users" in pub_hsm_block,
+          pub_hsm_block[:120] or "not found")
     check("mcp-gateway: humanScopeMap still has grafana-users group",
           "grafana-users" in pub_hsm_block,
           pub_hsm_block[:120] or "not found")
@@ -342,16 +348,17 @@ def main():
         smap = {e["group"]: e["scopes"] for e in o2c["spec"]["scopeMap"]}
         check("mcp-gateway: rendered scopeMap has exactly 5 group entries",
               set(smap) == {"mcp-gateway-agents", "mcp-context7-users",
-                            "mcp-firecrawl-users", "mcp-playwright-users", "grafana-users"},
+                            "mcp-firecrawl-users", "mcp-playwright-users",
+                            "grafana-users"},
               str(sorted(smap)))
-        check("mcp-gateway: mcp-gateway-agents still grants all 3 mcp scopes (agent path)",
+        check("mcp-gateway: mcp-gateway-agents still grants all route mcp scopes (agent path)",
               {"mcp_firecrawl", "mcp_grafana", "mcp_context7"} <= set(smap.get("mcp-gateway-agents", [])),
               str(smap.get("mcp-gateway-agents")))
         check("mcp-gateway: mcp-context7-users grants mcp_context7",
               smap.get("mcp-context7-users") == ["mcp_context7"],
               str(smap.get("mcp-context7-users")))
-        check("mcp-gateway: mcp-firecrawl-users grants mcp_firecrawl",
-              smap.get("mcp-firecrawl-users") == ["mcp_firecrawl"],
+        check("mcp-gateway: mcp-firecrawl-users grants mcp_firecrawl plus ChatGPT OIDC scopes",
+              smap.get("mcp-firecrawl-users") == ["mcp_firecrawl", "openid", "email"],
               str(smap.get("mcp-firecrawl-users")))
         check("mcp-gateway: grafana-users grants only mcp_grafana",
               smap.get("grafana-users") == ["mcp_grafana"],
@@ -766,6 +773,9 @@ def main():
     check("mcp-gateway: firecrawl route ships enabled",
           re.search(r"\n  firecrawl:\n(?:.*\n)*?\s{4}enabled: true",
                     vals_txt) is not None)
+    check("mcp-gateway: forgejo route ships enabled",
+          re.search(r"\n  forgejo:\n(?:.*\n)*?\s{4}enabled: true",
+                    vals_txt) is not None)
     adm_vals_txt = open("apps/mcp-gateway-admin/values.yaml").read()
     check("mcp-gateway-admin: vault route ships disabled",
           re.search(r"\n  vault:\n(?:.*\n)*?\s{4}enabled: false",
@@ -778,10 +788,10 @@ def main():
     # ---- Kanidm resources
     pub_docs = helm("mcp-gateway")
     grp = find(pub_docs, "KanidmGroup")
-    # Public gateway now has a KanidmGroup with grafana-mcp as a member (service account)
-    check("workload group exists with grafana-mcp service account member",
+    # Public gateway now has a KanidmGroup with the workload service accounts as members
+    check("workload group exists with grafana-mcp and hermes-5-mcp service account members",
           grp is not None and grp["metadata"]["name"] == "mcp-gateway-agents" and
-          grp.get("spec", {}).get("members") == ["grafana-mcp"],
+          grp.get("spec", {}).get("members") == ["grafana-mcp", "hermes-5-mcp"],
           json.dumps((grp or {}).get("spec", {}))[:160])
     grp_on = find(helm("mcp-gateway", ["kanidm.workloadGroup.serviceMembers[0]=svc@realm"]),
                   "KanidmGroup")

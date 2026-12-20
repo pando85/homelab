@@ -35,6 +35,101 @@
   for: 5m
   labels:
     severity: warning
+- alert: HeatPumpLowRefrigerantPressure
+  # TOP66 Low_Pressure is the suction-side refrigerant pressure in kgf/cm2. The J-series unit reports
+  # 0 (not measured: 0 for the whole of December 2026), so the rule ignores 0 and only arms on a unit
+  # that measures it. A low suction pressure with the compressor running points to refrigerant loss
+  # or a blocked or iced evaporator; R32 stays well above 2 kgf/cm2 in normal operation.
+  expr: |
+    (max(hass_sensor_unit_kgf_per_cm2{entity="sensor.aquarea_low_pressure"}) > 0 < 2)
+    and on ()
+    (max(hass_sensor_unit_hz{entity="sensor.aquarea_compressor_frequency"}) > 0)
+  annotations:
+    summary: The heat pump suction pressure is abnormally low
+    description: |
+      The Aquarea low (suction) refrigerant pressure has been {{ $value }} kgf/cm2 for 10 minutes
+      with the compressor running. Check for an iced or blocked outdoor coil and for refrigerant
+      loss, and watch for an error code on the unit.
+  for: 10m
+  labels:
+    severity: warning
+- alert: HeatPumpError
+  # The unit's own fault code (H../F..) from TOP44, through binary_sensor.aquarea_error_active.
+  expr: |
+    max(hass_binary_sensor_state{entity="binary_sensor.aquarea_error_active"}) > 0
+  annotations:
+    summary: The heat pump reports an error code
+    description: |
+      The Aquarea unit reports an error. Read sensor.aquarea_last_error in Home Assistant for the
+      code and look it up in the unit's service manual before resetting it.
+  for: 1m
+  labels:
+    severity: warning
+- alert: HeatPumpDischargeTemperatureHigh
+  # December 2026 peaked at 104 C (13 minutes over 100 C, on hot-water runs).
+  expr: |
+    max(hass_sensor_unit_celsius{entity="sensor.aquarea_discharge_temperature"}) > 105
+  annotations:
+    summary: The heat pump compressor discharge temperature is too high
+    description: |
+      The Aquarea compressor discharge temperature has been {{ $value }} C for 5 minutes. It points to
+      a water target set too high or to low refrigerant. Check the outlet and tank targets.
+  for: 5m
+  labels:
+    severity: warning
+- alert: HeatPumpHighPressureHigh
+  # R32 safety cut-out sits near 42 kgf/cm2. Hot-water runs at 60 C normally reach 38-39, so the
+  # threshold leaves room for them.
+  expr: |
+    max(hass_sensor_unit_kgf_per_cm2{entity="sensor.aquarea_high_pressure"}) > 41
+  annotations:
+    summary: The heat pump high-side pressure is near its cut-out
+    description: |
+      The Aquarea high (discharge) refrigerant pressure has been {{ $value }} kgf/cm2 for 5 minutes.
+      Lower the water targets and check the water flow.
+  for: 5m
+  labels:
+    severity: warning
+- alert: HeatPumpLowWaterFlow
+  # Running flow in December 2026: lowest 7.65 L/min, 1st percentile 9.8. Low flow ahead of the
+  # unit's H75 error means a clogged filter, air in the circuit or a failing pump.
+  expr: |
+    (max(hass_sensor_unit_l_per_min{entity="sensor.aquarea_pump_flow"}) < 7)
+    and on ()
+    (max(hass_sensor_unit_hz{entity="sensor.aquarea_compressor_frequency"}) > 0)
+  annotations:
+    summary: The heat pump water flow is low with the compressor running
+    description: |
+      The Aquarea water flow has been {{ $value }} L/min for 10 minutes with the compressor running.
+      Clean the water filter and bleed air from the circuit.
+  for: 10m
+  labels:
+    severity: warning
+- alert: HeatPumpCompressorShortCycling
+  # December 2026: at most 4.1 starts in an hour and 33 in a day.
+  expr: |
+    increase(max(hass_sensor_state{entity="sensor.aquarea_compressor_start_stop_counter"})[1h:1m]) > 6
+  annotations:
+    summary: The heat pump compressor is short-cycling
+    description: |
+      The Aquarea compressor started {{ $value | printf "%.0f" }} times in the last hour. Frequent
+      starts wear the compressor and cut efficiency; check the heat delta and the heating curve.
+  for: 5m
+  labels:
+    severity: warning
+- alert: HeatPumpFrequentDefrost
+  # December 2026: at most 1 defrost in an hour and 4 in a day. changes() counts the start and
+  # the end of each defrost.
+  expr: |
+    sum(changes(max(hass_binary_sensor_state{entity="binary_sensor.aquarea_defrost_active"})[1h:1m])) / 2 > 2
+  annotations:
+    summary: The heat pump is defrosting too often
+    description: |
+      The Aquarea unit ran {{ $value | printf "%.0f" }} defrosts in the last hour. Check the outdoor
+      unit for ice, snow or anything blocking its airflow.
+  for: 5m
+  labels:
+    severity: warning
 - alert: VacuumCleaningRequired
   # Vacuum robot needs around 45 minutes for cleaning the main rooms.
   expr: sum(sum_over_time(hass_binary_sensor_state{entity="binary_sensor.valetudo_cleaning"}[1w])) < 45

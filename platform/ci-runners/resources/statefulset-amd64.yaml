@@ -20,7 +20,7 @@ spec:
       containers:
         - name: runner
           # renovate: sha256: datasource=docker
-          image: ghcr.io/pando85/forgejo-runner-gc:rolling@sha256:37c85a37c6be8c87913e533b363960801ea0568286fc4b276336345d2ca7aef1
+          image: ghcr.io/pando85/forgejo-runner-gc:rolling@sha256:1d025667d36aab65fdeaccc45f3f771ec3df5a3c5f148af672dd65508746b2bb
           command:
             - sh
             - -c
@@ -56,30 +56,29 @@ spec:
               exec forgejo-runner -c /registration/registration.yaml daemon
           resources:
             requests:
-              memory: "4Gi"
+              # The request sets the swap share, not just scheduling: the node runs
+              # kubelet LimitedSwap (metal/inventory/host_vars/k8s-amd64-1.yml), which
+              # gives (request / 14.5Gi node RAM) x 8Gi swapfile, so 10Gi -> ~5.5Gi swap.
+              # It must stay below the limit: request == limit disables swap. 4Gi gave
+              # only ~2.2Gi, 8Gi ~4.4Gi (used up to ~2Gi before the node evicted the pod).
+              # Other pods on the node request only ~0.4Gi of its 12.5Gi allocatable.
+              memory: "10Gi"
               # 1 core of weight under contention (was 200m): the node's CPU
               # requests are ~5% allocated, so this costs nothing at admission
               # but stops the runner losing CPU shares to other pods when two
               # Rust jobs compete for the cores.
               cpu: "1"
             limits:
-              # 12Gi gives the runner headroom for moderate concurrent loads. At
-              # capacity 2 the aggregate peak is bounded by concurrency as well as
-              # by this limit, but jobs can still demand ~17.4GiB individually
-              # (measured on prusik), so OOM kills remain possible. The pod's total
-              # limits (12Gi + 4Gi + 128Mi = 16.1Gi) still exceed the node's
-              # 12.53Gi allocatable, so the "pod dies before node" property is
-              # gone - if every container peaks simultaneously, the node itself
-              # will pressure. Accepted trade-off: more runner headroom at the
-              # cost of losing the strict OOM boundary.
+              # RAM 11Gi + ~5.5Gi swap = ~16.5Gi per job. One calypso rustc
+              # (calypso_control_plane tests) outgrows 13Gi on prusik, and slow builds
+              # are preferred to killed ones.
               #
-              # Memory stays at 12Gi: memory is the binding constraint on this node
-              # (MemAvailable minimum 1.0-2.6 GB, MemoryPressure ~30 min in 14d),
-              # the runner's 7d working-set peak is ~11.2-12.0Gi, and a node-level
-              # OOM evicts unrelated pods. The daemon's share went back up to 4Gi
-              # (see the `daemon` container), so the overcommit grows there, not
-              # here; the runner is not the side that can absorb more.
-              memory: "12Gi"
+              # 11Gi, not 12Gi: kubelet evicts at memory.available<500Mi and ignores free
+              # swap. Other pods plus the OS take ~2-2.8GiB of the 14.5GiB during a build,
+              # so a runner at 12Gi got the pod evicted 11 times in the 21h after
+              # 2026-12-17, with swap only ~2Gi used. Keep the RAM limit low and get
+              # headroom from the request (more swap) instead.
+              memory: "11Gi"
               # 8 cores = 2 concurrent jobs x CARGO_BUILD_JOBS/-j4. Was 5: over
               # 2026-11-03..10 the runner sat on that limit (peak 5.0 cores, mean
               # 0.92) and was CFS-throttled in 15.6% of periods while the node
@@ -92,7 +91,7 @@ spec:
           env:
             - name: DOCKER_HOST
               value: unix:///sock/docker.sock
-            # Caps Rust/make parallelism so peak RSS stays under the 12Gi limit:
+            # Caps Rust/make parallelism so peak RSS stays near the 12Gi limit:
             # cargo defaults to one linker/rustc job per core, so per-job RSS
             # multiplies with the CPU count and blows the cgroup ceiling. Same
             # rationale as the prusik runner; these are the build-throughput knobs
@@ -117,7 +116,7 @@ spec:
               readOnly: true
         - name: daemon
           # renovate: datasource=docker
-          image: docker:29.10.1
+          image: docker:29.10.2
           env:
             - name: TINI_SUBREAPER
               value: "1"
@@ -255,7 +254,7 @@ spec:
                   - "pkill -TERM dockerd 2>/dev/null || true; sleep 2"
         - name: docker-gc
           # renovate: datasource=docker
-          image: docker:29.10.1
+          image: docker:29.10.2
           env:
             - name: HOME
               value: /tmp
@@ -636,7 +635,7 @@ spec:
             type: Directory
       # No pod-level `resources` block. Limits are per-container and sum to
       # ~16.1Gi, which exceeds this node's 12.53Gi allocatable. The runner's
-      # 12Gi limit prioritizes headroom for concurrent jobs over the strict
+      # 12Gi limit prioritizes headroom for a heavy build over the strict
       # "pod dies before node" property. The legacy StatefulSet notes
       # pod-level resources do not work under kata.
       restartPolicy: Always

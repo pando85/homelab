@@ -56,7 +56,7 @@ spec:
       containers:
         - name: runner
           # renovate: sha256: datasource=docker
-          image: ghcr.io/pando85/forgejo-runner-gc:rolling@sha256:37c85a37c6be8c87913e533b363960801ea0568286fc4b276336345d2ca7aef1
+          image: ghcr.io/pando85/forgejo-runner-gc:rolling@sha256:1d025667d36aab65fdeaccc45f3f771ec3df5a3c5f148af672dd65508746b2bb
           command:
             - sh
             - -c
@@ -94,13 +94,17 @@ spec:
               memory: "4Gi"
               cpu: "100m"
             limits:
-              # 12Gi sits above the ~10.7Gi peak RSS observed for a Rust build, so
-              # normal jobs are not squeezed, but it is far below the node's headroom
-              # and bounds the blast radius: the container now OOMs before the kernel
-              # runs out of MemAvailable and starts thrashing the root NVMe that etcd
-              # and /swapfile share. Tunable - raise it only alongside the parallelism
-              # envs below, since cargo defaults to one job per core and the limit has
-              # to stay above the resulting peak.
+              # 12Gi. 13Gi was tried on 2026-12-17 and did not help: the calypso rustc
+              # was still OOM-killed 6 times in the next 20h with the runner at 13Gi, so
+              # that job needs more than prusik can give. Only the amd64 runner (RAM +
+              # swap) can hold it; do not raise this to chase it.
+              #
+              # The node's lowest MemAvailable during builds is ~2.0GiB with the runner
+              # at 11.4GiB. A higher limit leaves less than the 1Gi hard eviction
+              # threshold, and reclaim then thrashes the root NVMe that etcd and
+              # /swapfile share (docs/troubleshooting/prusik-etcd-swap-thrash.md). Do not
+              # raise it without moving workloads off prusik first. The LimitRange max
+              # must match.
               memory: "12Gi"
               cpu: "14"
           securityContext:
@@ -138,7 +142,7 @@ spec:
               readOnly: true
         - name: daemon
           # renovate: datasource=docker
-          image: docker:29.10.1
+          image: docker:29.10.2
           env:
             - name: TINI_SUBREAPER
               value: "1"
@@ -259,7 +263,7 @@ spec:
                   - "pkill -TERM dockerd 2>/dev/null || true; sleep 2"
         - name: docker-gc
           # renovate: datasource=docker
-          image: docker:29.10.1
+          image: docker:29.10.2
           env:
             - name: HOME
               value: /tmp

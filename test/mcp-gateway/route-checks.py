@@ -195,10 +195,9 @@ def main():
                                             "scopesSupported": ["mcp_firecrawl"]},
               str(fauthn["resourceMetadata"]))
         frules = [r["require"] for r in fpol["authorization"]["rules"]]
-        check("firecrawl authorization is fail-closed: no identity claims, then mcp_firecrawl",
+        check("firecrawl authorization requires mcp_firecrawl and tolerates identity claims "
+              "(ChatGPT OIDC connector requests openid email)",
               frules == [
-                  "!has(jwt.email)",
-                  "!has(jwt.preferred_username)",
                   "has(jwt.scope) && jwt.scope.split(' ').exists(s, s == 'mcp_firecrawl')",
               ], json.dumps(frules))
         fremoved = fpol["requestHeaderModifier"]["remove"]
@@ -263,6 +262,43 @@ def main():
         check("playwright target has no backendTLS (plain HTTP inside the cluster)",
               "backendTLS" not in (ptgt.get("policies") or {}))
 
+    # ---------------- 2d. forgejo (Option C) ----------------
+    fj = by_name(routes, "forgejo")
+    check("forgejo route exists (enabled=true)",
+          fj is not None, "forgejo route should be rendered when backend is enabled")
+    if fj:
+        fjpol = fj["policies"]
+        check("forgejo route matches its flag values (pathPrefix)",
+              path_of(fj) == (("pathPrefix", backends["forgejo"]["path"],),),
+              str(path_of(fj)))
+        check("forgejo has NO mcpAuthentication (Forgejo JWTs lack iss/aud — gateway cannot validate)",
+              fjpol.get("mcpAuthentication") is None,
+              str(fjpol.get("mcpAuthentication")))
+        check("forgejo has NO authorization rules (no JWT to evaluate at the edge)",
+              fjpol.get("authorization") is None,
+              str(fjpol.get("authorization")))
+        check("forgejo has NO backendAuth (no stored credential; per-user bearer passes through)",
+              fjpol.get("backendAuth") is None,
+              json.dumps(fjpol.get("backendAuth")))
+        fjremoved = fjpol["requestHeaderModifier"]["remove"]
+        check("forgejo strips Cookie at the edge",
+              "Cookie" in fjremoved, str(fjremoved))
+        check("forgejo does NOT strip Authorization (caller's Forgejo bearer must reach the backend)",
+              "Authorization" not in fjremoved, str(fjremoved))
+        fjbe = fj["backends"][0]["mcp"]
+        check("forgejo backend is stateful (measured: backend requires Mcp-Session-Id after initialize)",
+              fjbe["statefulMode"] == "stateful")
+        fjtgt = fjbe["targets"][0]
+        check("forgejo target is the in-cluster service, split host/port/path",
+              fjtgt["mcp"] == {"host": "forgejo-mcp.forgejo-mcp.svc.cluster.local",
+                                "port": 3000, "path": "/mcp"}, str(fjtgt["mcp"]))
+        check("forgejo target pins Host to the bare service DNS name (backend --allowed-hosts)",
+              (fjtgt.get("policies") or {}).get("requestHeaderModifier")
+              == {"set": {"Host": "forgejo-mcp.forgejo-mcp.svc.cluster.local"}},
+              str(fjtgt.get("policies")))
+        check("forgejo target has no backendTLS (plain HTTP inside the cluster)",
+              "backendTLS" not in (fjtgt.get("policies") or {}))
+
     # ---------------- 3. grafana (PRESENT, LIVE) ----------------
     # The grafana route is live (enabled=true), so we check it directly from the rendered config
     graf = by_name(routes, "grafana")
@@ -300,9 +336,15 @@ def main():
 
     # ---------------- 4. RFC 9728 discovery ----------------
     meta = [r for r in routes if "metadata" in r["name"]]
-    check("all four discovery routes are rendered (context7, grafana, firecrawl, playwright)",
+    check("all five discovery routes are rendered (context7, grafana, firecrawl, playwright, forgejo)",
           {r["name"] for r in meta} == {"context7-metadata", "grafana-metadata",
-                                         "firecrawl-metadata", "playwright-metadata"})
+                                         "firecrawl-metadata", "playwright-metadata",
+                                         "forgejo-metadata"})
+    # Forgejo metadata advertises Forgejo as the AS (not Kanidm) and the six
+    # preferred OAuth2 grant scopes (not a single mcp_forgejo scope).
+    FORGEJO_AS = "https://git.grigri.cloud"
+    FORGEJO_SCOPES = ["openid", "read:repository", "write:repository",
+                      "read:issue", "write:issue", "read:user"]
     for r in meta:
         name = r["name"].replace("-metadata", "")
         spec = backends[name]
@@ -324,16 +366,27 @@ def main():
         doc = json.loads(body)
         check(f"{name}: resource is the absolute route URL",
               doc["resource"] == spec["resource"], doc["resource"])
-        check(f"{name}: authorization_servers is the Kanidm per-client issuer",
-              doc["authorization_servers"] == [ISSUER], str(doc["authorization_servers"]))
-        check(f"{name}: scopes_supported is exactly this route's scope",
-              doc["scopes_supported"] == [spec["scope"]], str(doc.get("scopes_supported")))
+        if name == "forgejo":
+            check(f"{name}: authorization_servers is Forgejo (per-user OAuth2 AS)",
+                  doc["authorization_servers"] == [FORGEJO_AS],
+                  str(doc["authorization_servers"]))
+            check(f"{name}: scopes_supported is the six preferred Forgejo grant scopes",
+                  doc["scopes_supported"] == FORGEJO_SCOPES,
+                  str(doc.get("scopes_supported")))
+        else:
+            check(f"{name}: authorization_servers is the Kanidm per-client issuer",
+                  doc["authorization_servers"] == [ISSUER], str(doc["authorization_servers"]))
+            check(f"{name}: scopes_supported is exactly this route's scope",
+                  doc["scopes_supported"] == [spec["scope"]], str(doc.get("scopes_supported")))
         check(f"{name}: bearer_methods_supported is header",
               doc["bearer_methods_supported"] == ["header"])
-        check(f"{name}: the served document and the 401 challenge name the same resource",
-              doc["resource"] == (authn_resource(by_name(routes, name))
-                                  or (name == "grafana" and authn_resource(graf))),
-              doc["resource"])
+        # forgejo has no mcpAuthentication, so the resource-match check only applies
+        # to routes that have one.
+        route_authn_resource = authn_resource(by_name(routes, name))
+        if route_authn_resource is not None:
+            check(f"{name}: the served document and the 401 challenge name the same resource",
+                  doc["resource"] == route_authn_resource,
+                  doc["resource"])
         check(f"{name}: headers are CEL expressions, so literals are inner-quoted",
               dr["headers"] == {"content-type": "'application/json'",
                                 "cache-control": "'public, max-age=300'"}, str(dr["headers"]))
@@ -397,30 +450,33 @@ def main():
     check("no Ingress is rendered (the HTTPRoute is the only serving path)",
           find(docs, "Ingress") is None)
     o2c = find(docs, "KanidmOAuth2Client")["spec"]
-    check("OAuth2 client stays public and strict with exactly the OpenCode loopback and Forkline callbacks",
+    check("OAuth2 client stays public and strict with exactly the OpenCode loopback, Forkline "
+          "and ChatGPT connector callbacks",
           o2c["public"] is True and o2c["strictRedirectUrl"] is True
           and o2c["redirectUrl"] == ["http://127.0.0.1:15000/callback",
                                      "https://app.forkline.dev/api/v1/mcp/oauth/callback",
-                                     "https://app.staging.forkline.dev/api/v1/mcp/oauth/callback"])
+                                     "https://app.staging.forkline.dev/api/v1/mcp/oauth/callback",
+                                     "https://chatgpt.com/connector/oauth/z_bkM_wpXXJl"])
     check("no PKCE relaxation: allowInsecureClientDisablePkce is absent",
           "allowInsecureClientDisablePkce" not in o2c)
     smap = {e["group"]: e["scopes"] for e in o2c["scopeMap"]}
-    check("service-only group gains both route scopes and keeps the old ones",
+    check("service-only group gains all route scopes and keeps the old ones",
           smap.get("mcp-gateway-agents", [])[:4] == ["openid", "email", "profile", "mcp_firecrawl"]
           and {"mcp_grafana", "mcp_context7"} <= set(smap.get("mcp-gateway-agents", [])),
           str(smap.get("mcp-gateway-agents")))
     check("human scopes come from per-route groups plus grafana-users",
           set(smap) == {"mcp-gateway-agents", "mcp-context7-users",
-                        "mcp-firecrawl-users", "mcp-playwright-users", "grafana-users"}
+                        "mcp-firecrawl-users", "mcp-playwright-users",
+                        "grafana-users"}
           and smap["mcp-context7-users"] == ["mcp_context7"]
-          and smap["mcp-firecrawl-users"] == ["mcp_firecrawl"]
+          and smap["mcp-firecrawl-users"] == ["mcp_firecrawl", "openid", "email"]
           and smap["mcp-playwright-users"] == ["mcp_playwright"]
           and smap["grafana-users"] == ["mcp_grafana"], str(smap))
     groups = [d for d in docs if d.get("kind") == "KanidmGroup"]
     workload_grp = next((g for g in groups if g["metadata"]["name"] == "mcp-gateway-agents"), None)
-    check("workload group members are service accounts only (grafana-mcp, no new SA, no person)",
+    check("workload group members are service accounts only (grafana-mcp, hermes-5-mcp, no person)",
           workload_grp is not None
-          and workload_grp["spec"]["members"] == ["grafana-mcp"],
+          and workload_grp["spec"]["members"] == ["grafana-mcp", "hermes-5-mcp"],
           str(workload_grp["spec"]["members"] if workload_grp else None))
     for g in groups:
         if g["metadata"]["name"] in ("mcp-context7-users", "mcp-firecrawl-users",

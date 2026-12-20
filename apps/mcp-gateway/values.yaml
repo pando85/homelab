@@ -318,6 +318,39 @@ agentgateway-standalone:
             headers:
               content-type: "'application/json'"
               cache-control: "'public, max-age=300'"
+      - name: forgejo-metadata
+        gateways:
+          - default
+        hostnames:
+          - mcp.grigri.cloud
+        matches:
+          - path:
+              exact: /.well-known/oauth-protected-resource/forgejo/mcp
+        policies:
+          directResponse:
+            status: 200
+            body: |-
+              {
+                "resource": "https://mcp.grigri.cloud/forgejo/mcp",
+                "authorization_servers": [
+                  "https://git.grigri.cloud"
+                ],
+                "scopes_supported": [
+                  "openid",
+                  "read:repository",
+                  "write:repository",
+                  "read:issue",
+                  "write:issue",
+                  "read:user"
+                ],
+                "bearer_methods_supported": [
+                  "header"
+                ],
+                "resource_name": "homelab Forgejo MCP"
+              }
+            headers:
+              content-type: "'application/json'"
+              cache-control: "'public, max-age=300'"
 
       # ---------------------------------------------------------------------
       # context7: LIVE. The upstream is authenticated with OUR Context7 API key,
@@ -537,8 +570,17 @@ agentgateway-standalone:
                 - mcp_firecrawl
           authorization:
             rules:
-              - require: "!has(jwt.email)"
-              - require: "!has(jwt.preferred_username)"
+              # ChatGPT's connector is a standard OIDC client: it always asks for
+              # `openid email` on top of the route scope, and Kanidm refuses the
+              # WHOLE authorization when a requested scope is not granted
+              # (measured 2026-12-17, see
+              # docs/troubleshooting/mcp-gateway-chatgpt-connector.md). The human
+              # grant below therefore includes openid/email, and this route
+              # accepts the resulting identity-bearing tokens. Unlike grafana
+              # (caller-preserving passthrough), firecrawl has no per-caller
+              # upstream identity, so identity claims change nothing here: the
+              # mcp_firecrawl scope remains the gate. The other routes keep
+              # their no-identity-claims rules.
               - require: "has(jwt.scope) && jwt.scope.split(' ').exists(s, s == 'mcp_firecrawl')"
           requestHeaderModifier:
             remove:
@@ -622,6 +664,53 @@ agentgateway-standalone:
                     port: 8931
                     path: /mcp
               statefulMode: stateful
+
+      # ---------------------------------------------------------------------
+      # forgejo: Option C (per-user Forgejo OAuth2 bearer passthrough).
+      #
+      # The gateway does NOT validate JWTs on this route. Reason: Forgejo
+      # access-token JWTs carry only gnt/tt/exp (no iss/aud/sub — verified in
+      # Forgejo v16.0.7 routers/web/auth/oauth.go newAccessTokenResponse), and
+      # agentgateway JWT validation always requires iss. Forgejo itself
+      # validates signature/grant/expiry/scopes on every API call; forgejo-mcp
+      # (default passthrough mode) requires Authorization on every request
+      # (401 without — measured 2026-12-17) and forwards it to Forgejo.
+      # Fail-closed at the backend.
+      #
+      # Authorization is deliberately NOT stripped here (unlike every other
+      # route): there is no passthrough re-injection without JWT validation,
+      # so the caller's Forgejo-issued bearer must reach the backend intact.
+      # Cookie IS stripped (session cookies are irrelevant to API auth and
+      # must not traverse the edge).
+      #
+      # statefulMode: stateful - required. Measured 2026-12-17: the backend
+      # issues Mcp-Session-Id on initialize and requires it on subsequent
+      # requests (400 "Missing session ID" without), hence stateful like
+      # playwright.
+      # ---------------------------------------------------------------------
+      - name: forgejo
+        gateways:
+          - default
+        matches:
+          - path:
+              pathPrefix: /forgejo/mcp
+        policies:
+          requestHeaderModifier:
+            remove:
+              - Cookie
+        backends:
+          - mcp:
+              targets:
+                - name: forgejo
+                  mcp:
+                    host: forgejo-mcp.forgejo-mcp.svc.cluster.local
+                    port: 3000
+                    path: /mcp
+                  policies:
+                    requestHeaderModifier:
+                      set:
+                        Host: forgejo-mcp.forgejo-mcp.svc.cluster.local
+              statefulMode: stateful
       # ---------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
@@ -693,13 +782,14 @@ kanidm:
     # no `registration_endpoint` in either its RFC 8414 or its OIDC document, so
     # there is no dynamic registration - the client id is fixed (`mcp-gateway`)
     # and the redirect below is matched EXACTLY (`strictRedirectUrl: true`).
-    # Redirects are exact URLs: OpenCode's loopback callback plus the Forkline web
-    # app's MCP OAuth callback (production, staging). No second port, no
-    # device-code or client-credentials grant.
+    # Redirects are exact URLs: OpenCode's loopback callback, the Forkline web
+    # app's MCP OAuth callback (production, staging), and the ChatGPT connector
+    # OAuth callback. No second port, no device-code or client-credentials grant.
     redirectUrls:
       - http://127.0.0.1:15000/callback
       - https://app.forkline.dev/api/v1/mcp/oauth/callback
       - https://app.staging.forkline.dev/api/v1/mcp/oauth/callback
+      - https://chatgpt.com/connector/oauth/z_bkM_wpXXJl
     # OAuth2 refresh-token lifetime in seconds. Kanidm's default is 16 h of non-use:
     # opencode's MCP refresh failed with `invalid_grant` after ~22.7 h idle and forced
     # a browser re-auth. 1 year (31536000) is chosen as a balance: the window slides
@@ -735,10 +825,14 @@ kanidm:
     # the owner in Kanidm and is never declared in this chart
     # (docs/user-guide/kanidm.md). `grafana-users` is the existing group from
     # system/monitoring/resources/kanidm-groups-grafana.yaml; no membership change.
-    # Only the MCP scopes are mapped. `openid`/`email`/`profile` are deliberately
-    # absent: a native MCP client asks for exactly the `scopes_supported` values
-    # this chart's RFC 9728 document advertises, and a bearer carrying identity
-    # claims is refused by the route policy anyway.
+    # Native MCP clients ask for exactly the `scopes_supported` values this
+    # chart's RFC 9728 document advertises, so the other human groups map only
+    # their MCP scope and their routes refuse identity-bearing bearers.
+    # EXCEPTION: ChatGPT's connector is a standard OIDC client and always asks
+    # for `openid email` in addition to the route scope, so mcp-firecrawl-users
+    # also grants openid/email and the firecrawl route accepts identity claims
+    # (see its authorization rules and
+    # docs/troubleshooting/mcp-gateway-chatgpt-connector.md).
     # GATE, stated rather than assumed: Kanidm refuses the WHOLE authorization
     # when any requested scope is not in the granted set, so a client that also
     # asks for `offline_access` (refresh tokens) has to be settled as its own
@@ -752,6 +846,10 @@ kanidm:
       - group: mcp-firecrawl-users
         scopes:
           - mcp_firecrawl
+          # ChatGPT connector (OIDC) always requests these alongside the route
+          # scope; granting them only lets the holder ASK for identity claims.
+          - openid
+          - email
       - group: mcp-playwright-users
         scopes:
           - mcp_playwright
@@ -818,6 +916,20 @@ backends:
     # Upstream credential: none. Playwright needs no credential. No backendAuth
     # means no per-session credential caching, which is the usual objection to
     # stateful mode - but with nothing to cache, that objection does not apply.
+    credential: none
+
+  forgejo:
+    enabled: true
+    path: /forgejo/mcp
+    # Contract placeholder only: this route does NOT use a Kanidm scope. Real
+    # authorization is the per-user Forgejo grant; the six preferred grant scopes
+    # are advertised in the forgejo-metadata route (owner decision, see
+    # planning/forgejo-mcp-deployment.md).
+    scope: mcp_forgejo
+    resource: https://mcp.grigri.cloud/forgejo/mcp
+    # Upstream credential: per-user Forgejo OAuth2 tokens, no stored credential.
+    # The caller's Forgejo-issued bearer passes through to the backend unchanged;
+    # the backend pod holds no credential. Forgejo validates every API call.
     credential: none
 
 # Session key generation (ESO) - used by templates/session-key-*.yaml

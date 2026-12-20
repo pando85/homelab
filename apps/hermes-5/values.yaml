@@ -10,8 +10,8 @@
 #
 # Configuration that is NOT on the PVC: /etc/hermes/config.yaml (Hermes managed scope) comes from
 # files/hermes-managed-config.yaml; secrets come from Vault through ExternalSecrets
-# (templates/external-secrets.yaml); the Foreman skill is installed from files/skills by an init
-# container on every start.
+# (templates/external-secrets.yaml). Skills live on the PVC only (see
+# docs/deployment/hermes-agent.md "Pod-resident skills").
 
 # Values for templates/ (not for the subchart).
 mcpGateway:
@@ -61,6 +61,27 @@ app-template:
             - mkdir -p /opt/data/mcp-tokens && chown 10000:10000 /opt/data/mcp-tokens && chmod 700 /opt/data/mcp-tokens
           securityContext:
             runAsUser: 0
+        # Installs the foreman-routing plugin and the webhook route script from the ConfigMap
+        # onto the PVC before Hermes starts (plugins are discovered from HERMES_HOME). The agent
+        # itself keeps no write access to its own plugin code: files land root-owned, read-only
+        # for uid 10000. Re-runs on every pod start, so ConfigMap changes reach the PVC.
+        install-foreman-routing:
+          image:
+            repository: public.ecr.aws/docker/library/busybox
+            tag: "1.38"
+          command: [sh, -c]
+          args:
+            - >-
+              mkdir -p /opt/data/plugins/foreman-routing /opt/data/scripts &&
+              cp /forkline-routing/foreman_routing.py /opt/data/plugins/foreman-routing/__init__.py &&
+              cp /forkline-routing/foreman-routing-plugin.yaml /opt/data/plugins/foreman-routing/plugin.yaml &&
+              cp /forkline-routing/forkline_route.py /opt/data/scripts/forkline_route.py &&
+              chown -R 0:10000 /opt/data/plugins/foreman-routing /opt/data/scripts/forkline_route.py &&
+              chmod 755 /opt/data/scripts /opt/data/plugins/foreman-routing &&
+              chmod 644 /opt/data/plugins/foreman-routing/__init__.py /opt/data/plugins/foreman-routing/plugin.yaml &&
+              chmod 644 /opt/data/scripts/forkline_route.py
+          securityContext:
+            runAsUser: 0
         # first exchange before Hermes starts, so the Grafana MCP has a credential at startup
         mcp-gateway-token:
           image:
@@ -94,19 +115,6 @@ app-template:
             limits:
               cpu: 100m
               memory: 256Mi
-        # the Foreman skill is read-only configuration: copied from the ConfigMap on every start
-        install-foreman-skill:
-          image:
-            repository: public.ecr.aws/docker/library/busybox
-            tag: "1.38"
-          command: [sh, -c]
-          args:
-            - >-
-              mkdir -p /opt/data/skills/forkline-foreman &&
-              cp /forkline/SKILL.md /opt/data/skills/forkline-foreman/SKILL.md &&
-              chmod 0644 /opt/data/skills/forkline-foreman/SKILL.md
-          securityContext:
-            runAsUser: 0
       containers:
         hermes-5:
           image:
@@ -274,15 +282,14 @@ app-template:
         http:
           port: 8080
   route:
-    # Dashboard: behind the OIDC SecurityPolicy (templates/security-policy.yaml); the dashboard keeps
-    # its own OIDC login on top.
+    # Dashboard: its own OIDC login is the only one. An Envoy OIDC SecurityPolicy here breaks it
+    # (docs/troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md).
     dashboard:
       kind: HTTPRoute
       annotations:
         # internal names are published in DNS by external-dns (the Gateway address); there is no
         # wildcard record, and the Forkline delivery worker resolves this name
         external-dns.kubernetes.io/enabled: "true"
-      # stable name: the SecurityPolicy targets it
       forceRename: hermes-5-internal
       hostnames:
         - hermes-5.internal.grigri.cloud
@@ -294,9 +301,8 @@ app-template:
         - backendRefs:
             - identifier: dashboard
               port: 9119
-    # Forkline webhook: the ONE unauthenticated path, no SecurityPolicy (docs/conventions/
-    # gateway-api-routes.md "Skip paths"). Exact path and method; the receiver authenticates every
-    # request with the Standard Webhooks signature.
+    # Forkline webhook: goes to the receiver, not to the dashboard and its login. Exact path and
+    # method; the receiver authenticates every request with the Standard Webhooks signature.
     forkline-hook:
       kind: HTTPRoute
       annotations:
@@ -328,7 +334,7 @@ app-template:
               port: 8080
 
   persistence:
-    # the PVC: the agent and the containers that write its token and skill files; the receiver and
+    # the PVC: the agent and the containers that write its token files; the receiver and
     # the keeper never see it
     data:
       enabled: true
@@ -337,11 +343,13 @@ app-template:
         hermes-5:
           create-mcp-tokens-dir:
             - path: /opt/data
-          install-foreman-skill:
-            - path: /opt/data
           mcp-gateway-token:
             - path: /opt/data
           hermes-5:
+            - path: /opt/data
+          # /opt/data only: the /forkline-routing source is mounted from the forkline-files ConfigMap
+          # below. Mounting it here as well duplicates the mountPath and invalidates the StatefulSet.
+          install-foreman-routing:
             - path: /opt/data
           mcp-gateway-token-refresher:
             - path: /opt/data
@@ -355,20 +363,20 @@ app-template:
             - path: /etc/hermes/config.yaml
               subPath: config.yaml
               readOnly: true
-    # receiver.py, keeper.py, SKILL.md
+    # receiver.py, keeper.py, forkline_route.py, foreman-routing plugin files
     forkline-files:
       type: configMap
       name: hermes-5-forkline
       advancedMounts:
         hermes-5:
-          install-foreman-skill:
-            - path: /forkline
-              readOnly: true
           receiver:
             - path: /app
               readOnly: true
           forkline-keeper:
             - path: /app
+              readOnly: true
+          install-foreman-routing:
+            - path: /forkline-routing
               readOnly: true
     # token script and its config
     mcp-gateway:

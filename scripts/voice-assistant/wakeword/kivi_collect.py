@@ -30,7 +30,8 @@ Where the room audio lives: the raw room-audio sets (`negatives*`) are symlinks 
 the copy. `prune` lists room-audio pieces older than 45 days (Madrid date of the piece) and deletes only with `--yes`;
 it never touches labels, scores, window clips, or pieces of a protected day or part (`daily/protect.json`, seeded with
 2026-11-13, the first fresh odd test day after 2026-11-12 was released for training (owner decision 2026-11-12), and the
-part `test2-v5era`) or of a day with an open review item.
+part `test2-v5era`) or of a day with an open review item. `--role mine|test`, `--keep-day D` and `--embedded-ok`
+(only embedded pieces; open review items allowed, the queue plays cut clips) narrow it, e.g. to prune train days early.
 
 Safety: one lock (`daily/collect.lock`); at most --max-heavy (default 2) heavy jobs in total, this one included (v6_replay,
 kivi_replay_mine, training, autolabel, another collect): it waits up to --wait-min minutes, else exits 4; refuses to copy
@@ -706,9 +707,23 @@ def open_item_days(root):
     return {L.local_day(it["row"]["utc"]) for it in L.queue_items(root)}
 
 
-def prune_plan(root, today, older_days, protect, open_days):
+def embedded_clips(work=None):
+    """Clips (manifest `clip` paths) whose room embeddings are cached (`labelq/room_emb`, `v6/room_emb`): scan, build and
+    training windows can still be made for them without the raw audio."""
+    work = Path(work or WORK)
+    clips = set()
+    for idx in [work / "labelq/room_emb/index.json", work / "v6/room_emb/index.json"]:
+        if idx.is_file():
+            d = json.loads(idx.read_text())
+            clips.update(p["clip"] for p in (d.get("pieces", []) if isinstance(d, dict) else d) if p.get("clip"))
+    return clips
+
+
+def prune_plan(root, today, older_days, protect, open_days, role=None, keep_days=(), embedded=None):
     """Room-audio pieces of every `negatives*` set that is older than `older_days` (Madrid date of the piece start) and not
-    protected. Returns (candidates, skipped Counter by reason). Candidate: {set, clip, path, day, bytes}."""
+    protected. Returns (candidates, skipped Counter by reason). Candidate: {set, clip, path, day, bytes}.
+    `role` (mine / test) keeps only that day role; `keep_days` are kept; `embedded` (a set of clips) keeps every piece not
+    in it; `open_days` None turns the open-review-item guard off (the queue plays cut window clips, not the raw audio)."""
     import kivi_extract as X
     import kivi_real_common as C
     root = Path(root)
@@ -726,7 +741,13 @@ def prune_plan(root, today, older_days, protect, open_days):
                 skipped["protected part"] += 1
             elif day.isoformat() in protect.get("days", ()):
                 skipped["protected day"] += 1
-            elif day.isoformat() in open_days:
+            elif role and role_of(day) != role:
+                skipped["other day role"] += 1
+            elif day.isoformat() in keep_days:
+                skipped["kept day (--keep-day)"] += 1
+            elif embedded is not None and r["clip"] not in embedded:
+                skipped["not embedded yet"] += 1
+            elif open_days is not None and day.isoformat() in open_days:
                 skipped["open review item that day"] += 1
             else:
                 cands.append({"set": man.parent.name, "clip": r["clip"], "path": path, "day": day.isoformat(),
@@ -737,7 +758,13 @@ def prune_plan(root, today, older_days, protect, open_days):
 def cmd_prune(a, out=print, today=None):
     today = today or madrid_today()
     protect = load_protect()
-    cands, skipped = prune_plan(ROOT, today, a.older_than_days, protect, open_item_days(ROOT))
+    role, keep = getattr(a, "role", None), tuple(getattr(a, "keep_day", None) or ())
+    embedded_ok = getattr(a, "embedded_ok", False)
+    cands, skipped = prune_plan(ROOT, today, a.older_than_days, protect, None if embedded_ok else open_item_days(ROOT),
+                                role=role, keep_days=keep, embedded=embedded_clips() if embedded_ok else None)
+    if role or keep or embedded_ok:
+        out(f"filters: role {role or 'any'}, kept days {list(keep)}, "
+            + ("embedded pieces only, open review items allowed" if embedded_ok else "open review items guard on"))
     per_day = defaultdict(lambda: [0, 0])
     for c in cands:
         per_day[(c["day"], role_of(c["day"]))][0] += 1
@@ -783,6 +810,11 @@ def main(argv=None):
     ap.add_argument("--redo", action="store_true", help="(run --day) run a done day again")
     ap.add_argument("--older-than-days", type=int, default=PRUNE_DAYS, help="(prune) default 45")
     ap.add_argument("--yes", action="store_true", help="(prune) delete the listed pieces; without it nothing is deleted")
+    ap.add_argument("--role", choices=["mine", "test"], help="(prune) only pieces of days with this role")
+    ap.add_argument("--keep-day", action="append", help="(prune) keep this Madrid day YYYY-MM-DD (repeatable)")
+    ap.add_argument("--embedded-ok", action="store_true",
+                    help="(prune) only pieces whose room embeddings are cached; allows days with open review items "
+                         "(the queue plays the cut window clips)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--max-heavy", type=int, default=2, help="heavy jobs allowed in total, this one included")
     ap.add_argument("--wait-min", type=float, default=0.0, help="wait this long for heavy jobs to end (poll 5 min), else exit 4")

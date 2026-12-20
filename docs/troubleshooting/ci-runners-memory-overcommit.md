@@ -113,6 +113,93 @@ durable record).
 - After infrastructure failures, re-run the jobs; identical-timestamp failures are safe to retry
   once the runner is healthy (idle cgroup, no pressure).
 
+## Update 2026-12-17: one job alone outgrows 12Gi
+
+This supersedes the capacity 2 trade-off above: all three runners are at capacity 1, and the kills
+continued. `CARGO_BUILD_JOBS=4` is compiler parallelism inside a job, not job concurrency, and the
+calypso Validation job already lowers it to 1.
+
+**Failures in the week before:**
+
+- **prusik:** 8 OOM kills, each a single `rustc` at 11.1-11.4GiB. The calypso memory sampler
+  (`/cache/ci-mem/*.jsonl` in the runner) shows `calypso_control_plane` reaching 11.29GiB. The real peak
+  is unknown, because the process is killed while still growing.
+- **k8s-amd64-1:** 4 kubelet evictions and 2 container restarts (the last one confirmed `OOMKilled`).
+  `journalctl -u k3s | grep eviction_manager` on the node tells evictions from OOM kills.
+
+**Current settings:**
+
+| Runner | RAM limit | Request | Swap |
+|---|---|---|---|
+| k8s-amd64-1 | 11Gi | 10Gi | ~5.5Gi |
+| prusik | 12Gi | 4Gi | none |
+
+**How pod swap works here:**
+
+- It is enabled per node with `k3s_kubelet_config` (`memorySwap.swapBehavior: LimitedSwap`) in
+  `metal/inventory/host_vars/`. Only containers created afterwards get it: the pod must be recreated.
+- Swap share = (memory *request* / node RAM) x node swap. Raise the request for more swap. It needs
+  request < limit, and it applies to every Burstable pod on the node.
+- Swap does not rule out evictions. The kubelet looks at `memory.available` (<500Mi on k8s-amd64-1) and
+  ignores free swap, while the runner mostly starts swapping at its own limit. If evictions continue, set
+  `memory.high` below the limit or lower the limit and raise the request.
+- Verify the share on the running container. The pod has `shareProcessNamespace: true`, so
+  `/proc/1/cgroup` is the pause container (`max`/`max`); read the runner process's cgroup instead. On
+  2026-12-18 a 10Gi request gave exactly 5.51GiB (`5915987968`), matching the formula with 14.5GiB
+  node RAM and the 8GiB swapfile:
+
+  ```bash
+  kubectl --context=grigri -n ci-runners exec ci-runner-amd64-0 -c runner -- sh -c \
+    'd=/sys/fs/cgroup$(cut -d: -f3 /proc/$(pgrep -o -f "^forgejo-runner")/cgroup);
+     cat $d/memory.max $d/memory.swap.max $d/memory.peak $d/memory.swap.peak'
+  ```
+
+- An eviction also costs ~5 minutes of runner downtime. The kubelet taints the node with
+  `node.kubernetes.io/memory-pressure`, and the replacement pod stays `Pending` (`FailedScheduling:
+  untolerated taint`) until the taint clears. `low-priority` has `preemptionPolicy: Never`, so it cannot
+  push anything out to get back in.
+- **Never enable it on prusik** while `/swapfile` shares the NVMe with etcd
+  (`prusik-etcd-swap-thrash.md`). It would first need swap on another disk, e.g. a partition of the L2ARC
+  NVMe.
+
+**The first day (2026-12-17 to 12-18) of 12Gi + 8Gi request on amd64 and 13Gi on prusik did not
+work:**
+
+- amd64: the pod was evicted and recreated 11 times in 21h, while the runner used only ~2Gi of its swap.
+  A runner at a 12Gi limit plus ~2-2.8GiB for the OS and other pods leaves the node under the 500Mi
+  eviction threshold. Hence 11Gi of RAM, with a 10Gi request for more swap.
+- prusik: 6 more OOM kills in 20h, the runner flat at the 13Gi limit. The job needs more than 13Gi, so
+  the extra 1Gi only added risk to the node and was reverted to 12Gi. The `LimitRange` max must match
+  the limit.
+
+**Rolling a runner kills its job.** `shutdown_timeout: 3h` has no effect because the pod's grace period is
+30s. Both amd64 rollouts on 2026-12-17 killed one job each, and Forgejo only marks such a job failed ~12
+minutes later. Before pushing a change to a runner StatefulSet, check that the runner has no child process
+(a host-mode step) and no job container:
+
+```bash
+kubectl --context=grigri -n ci-runners exec ci-runner-0 -c runner -- sh -c \
+  'ps -o etime,args --ppid $(pgrep -o -f "^forgejo-runner"); docker ps --format "{{.Names}}" | grep -i actions-task'
+```
+
+Don't use `pgrep -f <pattern>` inside `sh -c` for this: it matches its own shell and always reports busy.
+
+On a busy day the runners are rarely idle at the same moment, and an idle gap lasts seconds to minutes.
+Put each runner's change in its own commit and push it when *that* runner is idle (poll every ~15s, ship
+after two idle checks in a row), so one push never rolls the other runner mid-job. Keep the other runner's
+change uncommitted rather than as a local commit: in this shared checkout another session may push any
+local commit, and `git pull --rebase` refuses with unstaged changes unless given `--autostash`. When the
+owner wants it out now, pushing kills the running jobs; they are safe to re-run.
+
+**Next steps:**
+
+- Check the 11Gi/10Gi amd64 settings (live since 2026-12-18 11:52 CET): no more `Evicted` events or pod
+  recreations of `ci-runner-amd64-0`. If evictions continue, set `memory.high` below the limit.
+- Read `memory.peak` and `memory.swap.peak` in the amd64 runner's cgroup (command above) after a few
+  Validation runs. That gives the real peak, which is above 13Gi.
+- Pin Validation to the amd64 runner with its own label (deferred by the owner).
+- Split `calypso_control_plane`: the durable fix.
+
 ## Related
 
 - `docs/troubleshooting/ci-runner-amd64-disk-full.md` — the other k8s-amd64-1 resource squeeze

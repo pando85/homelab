@@ -15,6 +15,9 @@ model:
 custom_providers:
   - name: isidoro
     base_url: https://isidoro.grigri.cloud/v1
+    models:
+      advanced:
+        supports_vision: true
 
 # Output and behaviour preferences: the owner's standard, identical on hermes, hermes-2, hermes-3 and
 # hermes-4 (their volume configs agree on every key below), kept here so a new instance does not start
@@ -41,25 +44,78 @@ session_reset:
 compression:
   idle_compact_after_seconds: 1800
   hygiene_hard_message_limit: 400
+  # Hard token ceiling for autocompaction (owner decision 2026-12-19): the ratio-based
+  # default (0.5 of the model window) let Foreman sessions grow past what the prompt
+  # cache covers between compactions. 240k bounds both the uncached prefix cost and
+  # the rewrite-on-compact cache invalidation.
+  threshold_tokens: 240000
+prompt_caching:
+  # Foreman watch jobs tick every 10 min and webhook events arrive sporadically; the
+  # 5m default expires between ticks so multi-call runs re-read the prefix cold.
+  # 1h keeps the session prefix cached across ticks (routes that don't support the
+  # 1h tier clamp back to 5m in Hermes, so this is safe on any backend).
+  cache_ttl: 1h
 telegram:
   reactions: false
   require_mention: true           # in groups only; a private chat always answers
+  # dm_topics (the chat id and the BLOG thread id) is deliberately NOT here. Hermes saves the thread id
+  # it creates into the volume config (/opt/data/config.yaml, platforms.telegram.extra.dm_topics) and
+  # reuses it only if the effective entry carries one; a managed entry shadows that whole list, so the
+  # saved id is never read and every restart creates another BLOG topic.
+  # docs/deployment/hermes-agent.md ("BLOG topic in the volume config").
 
-# Nothing persists what untrusted worker text says. The toolsets below already remove the memory and
-# skill tools; Hermes' automatic background review and the skill curator are separate forks with a
-# memory/skill tool whitelist of their own that ignore agent.disabled_toolsets, so they are switched off
-# here, together with the memory prompt injection and nudges. (The other instances keep them on.)
+# Memory is persistent and on, but only where a human types: the webhook route and cron keep the
+# Forkline server alone, so untrusted worker text reaches no memory tool and cannot be carried into a
+# later run. Hermes' automatic background review and the skill curator stay off: they are separate
+# forks with a memory/skill tool whitelist of their own that ignores agent.disabled_toolsets and the
+# per-route toolset pin, so they would capture worker text into memory regardless. (The other
+# instances keep them on.)
 auxiliary:
   background_review:
-    enabled: false
+    enabled: false              # auto-capture bypasses the toolsets below: stays off on purpose
 memory:
-  memory_enabled: false
-  user_profile_enabled: false
-  nudge_interval: 0
+  memory_enabled: true
+  user_profile_enabled: true
+  memory_char_limit: 2200
+  user_char_limit: 1375
+  flush_min_turns: 6
+  nudge_interval: 10            # hermes-0's values, mirrored
 skills:
   creation_nudge_interval: 0
 curator:
   enabled: false
+
+# Per-workflow reply routing (files/foreman_routing.py, mounted on the PVC at
+# plugins/foreman-routing/). Captures the originating Telegram chat/topic when a
+# human turn starts a Forkline workflow, blocks unrouted background continuations,
+# and lets the webhook route script resolve the saved destination. No messaging
+# tool is granted anywhere; webhook delivery below stays the only sender.
+plugins:
+  enabled:
+    - foreman-routing
+
+# Command approvals off, owner decision 2026-12-19: match hermes–hermes-4 (their volume configs all
+# carry this block; mode false and "off" both resolve to off). Hermes' default `smart` asked the
+# owner to approve terminal commands on the owner-driven paths (Telegram, dashboard chat).
+# Containment of untrusted worker text is the toolset pin below (webhook/cron: Forkline only, no
+# shell or files), not the approval prompt; the residual risk is injection reaching the owner-driven
+# paths, the same posture as the other instances. cron_mode: approve also pre-approves commands in
+# cron runs (owner request; the others keep deny). Pinned here so the agent cannot change it.
+approvals:
+  mode: "off"
+  timeout: 60
+  cron_mode: approve
+  mcp_reload_confirm: false
+  destructive_slash_confirm: false
+
+# Cron scheduling, owner decision 2026-12-19: hermes-5 may manage its own cron table, both from the
+# owner-driven chat and from within cron runs (the "cron-librarian" pattern). This gate only drops
+# Hermes' built-in policy denial of the cronjob toolset for cron-spawned runs; on its own it is a
+# no-op while cronjob sits in agent.disabled_toolsets or outside a platform allowlist. So cronjob also
+# leaves the denylist below and joins the cli/telegram/cron pins. The webhook route stays Forkline-only:
+# worker text arriving on the route still cannot schedule jobs.
+cron:
+  allow_agent_scheduling: true
 
 mcp_servers:
   # Forkline staging, direct, with a personal access token (secret/hermes-5/forkline-token).
@@ -82,18 +138,35 @@ mcp_servers:
     enabled: true
     timeout: 120
     connect_timeout: 60
+  # Grigri Forgejo through the homelab MCP gateway. The route is passthrough (Option C in
+  # planning/forgejo-mcp-deployment.md): a dedicated scoped Forgejo PAT
+  # (secret/hermes-5/forgejo-token, scopes read/write:repository read/write:issue read:user)
+  # is forwarded as the Bearer on every request; Forgejo validates each call. Same env-var
+  # pattern as the Forkline token above, no OAuth flow needed.
+  homelab-forgejo:
+    url: https://mcp.grigri.cloud/forgejo/mcp
+    headers:
+      Authorization: "Bearer ${FORGEJO_TOKEN}"
+    enabled: true
+    timeout: 120
+    connect_timeout: 60
 
 # Tool surface of every entry point. Untrusted worker output reaches the agent through the webhook
 # route, Telegram, cron and the dashboard chat, and the pod environment holds the Forkline token,
-# the Telegram token, the route secret and the OIDC client secret. So no entry point gets a shell,
-# files, code execution, a browser or the web: the only tools are the two MCP servers (Forkline and
-# Grafana) plus todo and clarify.
+# the Telegram token, the route secret and the OIDC client secret. The machine tools (shell, files,
+# memory) are therefore given only to the two entry points a human drives, Telegram and the dashboard
+# chat (`cli`), whose input is the owner's own. The webhook route stays at the Forkline server alone:
+# no shell, no files, no memory to carry an injected instruction into a later run, and no scheduling.
+# Cron carries worker text too but, by owner decision 2026-12-19, may also manage the cron table
+# (cronjob); it still gets no shell, no files, no memory. No entry point gets code execution, a browser
+# or the web.
 #  - agent.disabled_toolsets is subtracted last, for every platform (gateway, Telegram, webhook,
-#    cron and the dashboard chat, which runs the `cli` platform). Cron layers its own denylist
-#    (cronjob, messaging, clarify, memory) on top.
-#  - platform_toolsets pins each platform to explicit MCP server names, which Hermes treats as an
-#    allowlist. `webhook` is the default for routes without their own list; the route below sets
-#    its own.
+#    cron and the dashboard chat, which runs the `cli` platform). Cron layers its own denylist on top:
+#    messaging, clarify and memory always, plus cronjob unless cron.allow_agent_scheduling is on.
+#  - platform_toolsets pins each platform to explicit toolset names, which Hermes treats as an
+#    allowlist: a toolset absent here does NOT reach that platform, even when it is not in
+#    disabled_toolsets. `webhook` is the default for routes without their own list; the route below
+#    sets its own.
 # apps/hermes-5/tests/test_hermes_toolsets.py proves the result against the pinned Hermes code.
 agent:
   max_turns: 200                  # per run (the Hermes default is 500)
@@ -110,14 +183,12 @@ agent:
     - video_gen
     - bfl
     - computer_use
-    - terminal
     - skills
     - browser
-    - cronjob
-    - file
+    # cronjob is deliberately NOT denied (owner decision 2026-12-19): the cron gate above and the
+    # cli/telegram/cron pins grant it. Keeping it here would override both and make them a no-op.
     - tts
     - stt
-    - memory
     - context_engine
     - session_search
     - project
@@ -132,15 +203,21 @@ agent:
     - feishu_doc
     - feishu_drive
     - spotify
-    - coding
-    - debugging
+    # coding and debugging are composites that contain every file, terminal and memory tool; the agent
+    # subtracts disabled_toolsets at TOOL granularity, so leaving them here would silently undo the
+    # file/terminal/memory pin. Their other tools stay off through the individual entries above
+    # (web, browser, code_execution, skills, delegation, session_search, computer_use, vision).
     - safe
 
 platform_toolsets:
-  cli: [forkline, homelab-grafana]
-  telegram: [forkline, homelab-grafana]
+  # the human-driven entry points: the three MCP servers plus files, shell, memory and cron scheduling
+  cli: [forkline, homelab-grafana, homelab-forgejo, file, terminal, memory, cronjob]
+  telegram: [forkline, homelab-grafana, homelab-forgejo, file, terminal, memory, cronjob]
+  # worker text arrives here: the Forkline server only, never the machine tools and never scheduling
   webhook: [forkline]
-  cron: [forkline]
+  # cron-spawned runs may manage the cron table (cron-librarian, see the cron block above) but still
+  # get no shell, files or memory: worker text cannot be written down and read back into a later run
+  cron: [forkline, cronjob]
 
 platforms:
   webhook:
@@ -164,9 +241,16 @@ platforms:
           # no web, no memory: memory would carry injected text from untrusted workers into later
           # runs). The Foreman keeps no state of its own, Forkline is the ledger.
           toolsets: [forkline]
-          # the run's final answer goes to the owner's Telegram home channel; the skill answers
-          # [SILENT] unless a human is needed
+          # attaches delivery_chat_id / delivery_thread_id from the local routing database
+          # (written only by the plugin on human Telegram turns; unknown origins fall back
+          # to the home channel, never to a guessed topic)
+          script: forkline_route.py
+          # the run's final answer goes to the workflow's originating Telegram topic (home
+          # channel when the origin is unknown); the skill answers [SILENT] unless a human is needed
           deliver: telegram
+          deliver_extra:
+            chat_id: "{delivery_chat_id}"
+            thread_id: "{delivery_thread_id}"
           prompt: |
             Forkline event {name} (id {eventId}).
             Task {data.task_id}, correlation_id {data.correlation_id}, repository {data.repository_id}.

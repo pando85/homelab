@@ -1,0 +1,92 @@
+---
+# Backend isolation. Verified live:
+#   gateway pods  -> mcp-gateway ns / app.kubernetes.io/name=agentgateway-standalone,
+#                                     app.kubernetes.io/instance=mcp-gateway,
+#                                     app.kubernetes.io/component=standalone
+#   Forgejo API   -> external Envoy VIP 192.168.193.14 (git.grigri.cloud)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: forgejo-mcp-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: forgejo-mcp
+      app.kubernetes.io/name: forgejo-mcp
+  policyTypes:
+    - Ingress
+  ingress:
+    # Only the MCP gateway may talk to this server. No ingress controller path,
+    # no other workload, no sidecar shortcut: the gateway is the single caller.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: mcp-gateway
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: agentgateway-standalone
+              app.kubernetes.io/instance: mcp-gateway
+              app.kubernetes.io/component: standalone
+      ports:
+        - protocol: TCP
+          port: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: forgejo-mcp-egress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: forgejo-mcp
+      app.kubernetes.io/name: forgejo-mcp
+  policyTypes:
+    - Egress
+  egress:
+    # DNS. nodelocaldns answers at 169.254.25.10, but Cilium DNATs to the
+    # node-local-dns pod, so policy must select the real pods, not the anycast
+    # address. Scoped to the two DNS workloads instead of all of kube-system.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: node-local-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Cluster DNS fallback (CoreDNS) for lookups that reach the Service instead.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # The Forgejo API only. The MCP server's target is fixed by --url
+    # (https://git.grigri.cloud), and this rule is what makes that binding
+    # real: the pod cannot be talked into fetching anything else. git.grigri.cloud
+    # resolves to the external Envoy Gateway VIP (system/envoy-gateway).
+    # Measured 2026-12-17: an ipBlock on the VIP FAILS — Cilium DNATs service
+    # traffic to the Envoy POD (svc 443 -> targetPort 10443) before policy
+    # evaluation, so the rule must select the real endpoints and the pod port.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              app.kubernetes.io/component: proxy
+              gateway.envoyproxy.io/owning-gateway-name: external
+      ports:
+        - protocol: TCP
+          port: 10443

@@ -8,15 +8,15 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 
 ## Table of Contents
 
-- [Kubernetes & GitOps](#kubernetes--gitops) (18 entries)
-- [ArgoCD](#argocd) (7 entries)
+- [Kubernetes & GitOps](#kubernetes--gitops) (19 entries)
+- [ArgoCD](#argocd) (8 entries)
 - [Monitoring & Observability](#monitoring--observability) (10 entries)
-- [Networking](#networking) (12 entries)
+- [Networking](#networking) (13 entries)
 - [Storage & Backup](#storage--backup) (14 entries)
 - [Ansible & Infrastructure](#ansible--infrastructure) (2 entries)
-- [LLM Infrastructure](#llm-infrastructure) (3 entries)
+- [LLM Infrastructure](#llm-infrastructure) (4 entries)
 - [Desktop & Home](#desktop--home) (18 entries)
-- [Applications](#applications) (14 entries)
+- [Applications](#applications) (17 entries)
 
 ---
 
@@ -102,7 +102,10 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   overlap (one job peaks ~10.7Gi; two want ~17–20Gi). On z800 the cgroup thrash mimics a network
   outage: job logs stop mid-compile, tasks fail at identical timestamps, recovery shows
   `log file has been archived`; sccache stats arriving after the failure prove the job stayed
-  alive. Identical failure timestamps across runs = runner-level event, not job bugs. See
+  alive. Identical failure timestamps across runs = runner-level event, not job bugs.
+  Since 2026-12 one calypso `rustc` alone outgrows 13Gi: k8s-amd64-1 absorbs it with kubelet
+  `LimitedSwap` (swap share follows the memory *request*; keep the RAM limit low, since kubelet
+  evictions ignore free swap); prusik must not. See
   `docs/troubleshooting/ci-runners-memory-overcommit.md`
 
 - k3s system-upgrade Plans stay `Complete=False` (Jobs `DeadlineExceeded`) for two reasons: (1)
@@ -113,6 +116,12 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   node taint (`dedicated=ci:NoSchedule`) or its pod stays `FailedScheduling`. `prusik` stays
   `SchedulingDisabled` until the server Plan succeeds — don't uncordon by hand. See
   `docs/troubleshooting/k3s-system-upgrade-build-date-check.md`
+
+- Minimal/distroless images may resolve no external binaries as non-root (uid 65532): `grep`,
+  `head`, `cat` all return "command not found", crashing exec probes. Use bash builtins only
+  (`printf`, `read`, `[[ ]]`, `/dev/tcp`). Test probe commands under the pod's exact security
+  context (`--user`, `--read-only`, `--cap-drop ALL`) before deploying. See
+  `docs/troubleshooting/forgejo-mcp-deployment.md`
 
 ## ArgoCD
 
@@ -152,6 +161,14 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   one-time patch (or drop the stale entry); operator-generated objects (Ingress from Kanidm/Vault
   `spec.ingress`) need the operator or a one-off cleanup. See
   `docs/troubleshooting/argocd-ssa-stale-field-manager.md`
+
+- An app stuck `OutOfSync` with `operationState.phase: Running` while "the change seems applied": ArgoCD
+  applies resources independently, so one invalid resource (e.g. a StatefulSet with a duplicate
+  `volumeMounts[].mountPath` from app-template `advancedMounts` mounting the same path from two persistence
+  items) fails while the ConfigMap syncs; reloader then restarts the pod from the OLD workload spec, so it
+  has the new config but not the new init containers. Read
+  `.status.operationState.syncResult.resources[].message` for the failed resource. See
+  `docs/troubleshooting/argocd-partial-sync-invalid-resource.md`
 
 ## Monitoring & Observability
 
@@ -241,6 +258,11 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   authorize on a per-app claim map (`access`).
   See `docs/troubleshooting/envoy-oidc-id-token-cookie-size.md`
 
+- Envoy Gateway OIDC in front of an app with its own login: Envoy rebuilds the `Cookie` header and
+  drops the quotes around values, so Python apps read `\073` instead of `;` (Hermes: `Unknown provider
+  in cookie`). Use one login, not both.
+  See `docs/troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md`
+
 - Armbian kernel 6.12 on Odroid HC4 breaks Cilium UDP BPF masquerading — hold kernel at 6.6 LTS
   (`24.11.1`). See `docs/troubleshooting/armbian-kernel-bpf-masquerade.md`
 
@@ -289,6 +311,12 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   them before an AP reboot; `cerezo` needs legacy SSH algorithms from `~/.ssh/config`). One change at
   a time, no channel/TX-power change without a scan, verify dBm vs rssi. Prometheus has no AP metrics.
   See `docs/troubleshooting/unifi-wifi-client-debugging.md`
+
+- CiliumNetworkPolicy egress `ipBlock` on a Kubernetes service VIP fails: Cilium DNATs to the
+  backend pod **before** policy evaluation, so the packet's destination is the pod IP on the pod
+  port, not the service VIP on the service port. Select the backend pods directly (namespace + pod
+  label selectors) and allow the pod port. Measured on Envoy Gateway (svc 443 → pod 10443). See
+  `docs/troubleshooting/forgejo-mcp-deployment.md`
 
 ## Storage & Backup
 
@@ -409,6 +437,13 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   copy working config from another instance, ensure `base_url` is set in auth.json, delete
   `state.db`, and **delete the pod** (don't just pkill). See
   `docs/troubleshooting/hermes-authentication-credential-issues.md`
+
+- Hermes `cron.allow_agent_scheduling: true` alone is a no-op: the gate only drops Hermes' built-in cron
+  denylist, but `agent.disabled_toolsets` (user denylist) layers on top and `platform_toolsets` is an
+  allowlist — `cronjob` must also leave the denylist and join the `cli`/`telegram`/`cron` pins. The gate
+  governs cron-spawned runs only; scheduling from chat is the platform pins. Removing a toolset from the
+  global denylist widens unpinned platforms (`api_server`/`discord`). Prove the surface with
+  `apps/hermes-5/tests/test_hermes_toolsets.py`. See `docs/deployment/hermes-agent.md` ("Tool surface")
 
 ## Desktop & Home
 
@@ -611,6 +646,14 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   consent "Proceed" page cannot be removed for a public localhost client. See
   `docs/troubleshooting/mcp-gateway-oauth-reauth.md`
 
+- ChatGPT connector to `mcp.grigri.cloud` fails "Access Denied" after Kanidm login: ChatGPT is an
+  OIDC client and always requests `openid email` plus the route scope, but the human scope grants
+  mapped only MCP scopes, and Kanidm refuses the whole authorization when any requested scope is
+  ungranted. Fix: grant `openid`/`email` to `mcp-firecrawl-users` AND drop the firecrawl route's
+  `!has(jwt.email)`/`!has(jwt.preferred_username)` rules (other routes keep them). Diagnose via
+  Loki (`{namespace="kanidm"} |= "chatgpt"`), not `kubectl logs` (rotation). See
+  `docs/troubleshooting/mcp-gateway-chatgpt-connector.md`
+
 - Kanidm restore requires `KanidmRestore` CR with matching `targetRef.uid`, pinned `restoreImage`,
   and safety backup (or break-glass annotations). Restore job permission bug (#1005) causes failures.
   See `docs/troubleshooting/kanidm-restore-procedure.md`
@@ -650,3 +693,14 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   DLNA have no manual-IP option: TVs on another VLAN need pfSense mDNS reflection first. Headless
   HA adoption: POST `{"code": <MA long-lived token>}` to the flow's external `auth` step.
   Commissioning record and pass paths: `docs/deployment/home-assistant-voice-multiroom.md`
+
+- agentgateway MCP hop sends `Host` as the bare service DNS name (no port) when re-originating to
+  a backend target. A target-level `requestHeaderModifier` Host rewrite does not override this. The
+  backend's `--allowed-hosts` must include the bare service FQDN
+  (`forgejo-mcp.forgejo-mcp.svc.cluster.local`); measure the actual rejected Host from the backend's
+  refusal log. See `docs/troubleshooting/forgejo-mcp-deployment.md`
+
+- forgejo-mcp (and likely other passthrough MCP servers) validates tokens lazily: `initialize` and
+  `tools/list` answer 200 with any Bearer shape; only Forgejo-bound `tools/call` triggers validation
+  (401 / JSON-RPC `-32004`). Acceptance tests must probe with a backend-bound call, not `initialize`.
+  See `docs/troubleshooting/forgejo-mcp-deployment.md`

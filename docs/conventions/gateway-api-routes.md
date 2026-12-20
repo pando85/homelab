@@ -560,6 +560,11 @@ Gate 2).
   `access` claim map instead, it is about 1000 B. Never request `groups` on an Envoy OIDC client;
   add claims only through a small claim map. Symptom, cause and how to measure:
   `docs/troubleshooting/envoy-oidc-id-token-cookie-size.md`.
+- **Apps with their own login:** the OAuth2 filter rebuilds the `Cookie` header and drops the double
+  quotes around cookie values. An app that stores `;`, `,` or spaces in a cookie (Python `http.cookies`
+  quotes and escapes them) then reads a mangled value: the Hermes dashboard login failed this way.
+  Prefer the app's own OIDC login alone:
+  `docs/troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md`.
 - A web app manifest (`<link rel="manifest">` without `crossorigin="use-credentials"`) is fetched
   without cookies: it always gets the 302 to Kanidm and logs one CORS error per page load. Harmless
   for the page; it is not the cookie size problem above (that one fails the app's own requests).

@@ -469,8 +469,8 @@ mqtt:
     #TOP0 - Power state
     - name: Aquarea Power State
       state_topic: "panasonic_heat_pump/main/Heatpump_State"
-      payload_on: "On"
-      payload_off: "Off"
+      payload_on: "1"
+      payload_off: "0"
       availability_topic: "panasonic_heat_pump/main/Status"
       payload_available: online
       payload_not_available: offline
@@ -529,6 +529,32 @@ mqtt:
       availability_topic: "panasonic_heat_pump/main/Status"
       payload_available: online
       payload_not_available: offline
+    - name: Aquarea Main Schedule
+      unique_id: aquarea_main_schedule
+      state_topic: "panasonic_heat_pump/main/Main_Schedule_State"
+      payload_on: "1"
+      payload_off: "0"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+    - name: Aquarea Quiet Mode Schedule
+      unique_id: aquarea_quiet_mode_schedule
+      state_topic: "panasonic_heat_pump/main/Quiet_Mode_Schedule"
+      payload_on: "1"
+      payload_off: "0"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    # Text error codes do not reach Prometheus, so this on/off copy drives HeatPumpError.
+    - name: Aquarea Error Active
+      unique_id: aquarea_error_active
+      state_topic: "panasonic_heat_pump/main/Error"
+      value_template: "{{ 'ON' if value | trim not in ('No error', '') else 'OFF' }}"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
   sensor:
     #TOP1 - Pumpflow
     - name: Aquarea Pump Flow
@@ -967,6 +993,156 @@ mqtt:
       unique_id: aquarea_heating_mode
       state_topic: "panasonic_heat_pump/main/Heating_Mode"
       state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    # Topics GoHeishaMon publishes that had no entity yet (added 2026-12-20). Zone 2 is not
+    # active, so its curve points are left out.
+    - name: Aquarea Pump Duty
+      unique_id: aquarea_pump_duty
+      state_topic: "panasonic_heat_pump/main/Pump_Duty"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Z1 Temperature
+      unique_id: aquarea_z1_temperature
+      state_topic: "panasonic_heat_pump/main/Z1_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Room Thermostat Temperature
+      unique_id: aquarea_room_thermostat_temperature
+      state_topic: "panasonic_heat_pump/main/Room_Thermostat_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Heat Delta
+      unique_id: aquarea_heat_delta
+      state_topic: "panasonic_heat_pump/main/Heat_Delta"
+      unit_of_measurement: "K"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Cool Delta
+      unique_id: aquarea_cool_delta
+      state_topic: "panasonic_heat_pump/main/Cool_Delta"
+      unit_of_measurement: "K"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea DHW Heat Delta
+      unique_id: aquarea_dhw_heat_delta
+      state_topic: "panasonic_heat_pump/main/DHW_Heat_Delta"
+      unit_of_measurement: "K"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Heating Off Outdoor Temperature
+      unique_id: aquarea_heating_off_outdoor_temperature
+      state_topic: "panasonic_heat_pump/main/Heating_Off_Outdoor_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Heat To Cool Temperature
+      unique_id: aquarea_heat_to_cool_temperature
+      state_topic: "panasonic_heat_pump/main/Heat_To_Cool_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Cool To Heat Temperature
+      unique_id: aquarea_cool_to_heat_temperature
+      state_topic: "panasonic_heat_pump/main/Cool_To_Heat_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea DHW Holiday Shift Temperature
+      unique_id: aquarea_dhw_holiday_shift_temperature
+      state_topic: "panasonic_heat_pump/main/DHW_Holiday_Shift_Temp"
+      unit_of_measurement: "K"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Room Holiday Shift Temperature
+      unique_id: aquarea_room_holiday_shift_temperature
+      state_topic: "panasonic_heat_pump/main/Room_Holiday_Shift_Temp"
+      unit_of_measurement: "K"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Z1 Cool Curve Target High Temperature
+      unique_id: aquarea_z1_cool_curve_target_high_temperature
+      state_topic: "panasonic_heat_pump/main/Z1_Cool_Curve_Target_High_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Z1 Cool Curve Target Low Temperature
+      unique_id: aquarea_z1_cool_curve_target_low_temperature
+      state_topic: "panasonic_heat_pump/main/Z1_Cool_Curve_Target_Low_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Z1 Cool Curve Outside High Temperature
+      unique_id: aquarea_z1_cool_curve_outside_high_temperature
+      state_topic: "panasonic_heat_pump/main/Z1_Cool_Curve_Outside_High_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Z1 Cool Curve Outside Low Temperature
+      unique_id: aquarea_z1_cool_curve_outside_low_temperature
+      state_topic: "panasonic_heat_pump/main/Z1_Cool_Curve_Outside_Low_Temp"
+      unit_of_measurement: "°C"
+      state_class: "measurement"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Zones State
+      unique_id: aquarea_zones_state
+      state_topic: "panasonic_heat_pump/main/Zones_State"
+      availability_topic: "panasonic_heat_pump/main/Status"
+      payload_available: online
+      payload_not_available: offline
+
+    - name: Aquarea Cooling Mode
+      unique_id: aquarea_cooling_mode
+      state_topic: "panasonic_heat_pump/main/Cooling_Mode"
       availability_topic: "panasonic_heat_pump/main/Status"
       payload_available: online
       payload_not_available: offline

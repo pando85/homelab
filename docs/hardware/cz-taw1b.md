@@ -22,7 +22,7 @@ upstream migration design: `pando85/GoHeishaMon` PR #14 (`docs/zig-migration.md`
 | **RTC** | **None** (`/dev/rtc*` absent) — wall-clock untrusted at cold boot until NTP |
 | **HWRNG** | **None exposed** (`/dev/hwrng` absent) |
 | **Serial** | `/dev/ttyUSB0` — Prolific PL2303 (`067b:23a3`) behind Alcor hub (`058f:6254`), CN-CNT connector |
-| **Role** | Heat-pump serial ↔ MQTT bridge (GoHeishaMon), Home Assistant discovery |
+| **Role** | Heat-pump serial ↔ MQTT bridge (GoHeishaMon); Home Assistant entities come from `apps/home-assistant/config/integrations/heishamon.yaml` (`HAAutoDiscover=false` since 2026-12-20) |
 
 ## Flash Layout (measured)
 
@@ -93,6 +93,11 @@ EnableCommand=true        # !! OSCommand MQTT root shell is ENABLED
 HAAutoDiscover=true
 Aquarea2mqttCompatible=false
 ```
+
+Since 2026-12-20 (GoHeishaMon v2.2.4) `HAAutoDiscover=false`: GoHeishaMon publishes its discovery
+documents under `panasonic_heat_pump/main/<type>/TEST-<name>/config` (the Go original's layout),
+which Home Assistant's `homeassistant/` discovery prefix never sees, and every entity is defined in
+`heishamon.yaml`.
 
 **Live security findings (owner decision pending, no changes applied):**
 

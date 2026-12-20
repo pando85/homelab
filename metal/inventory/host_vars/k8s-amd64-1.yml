@@ -35,6 +35,15 @@ k3s_kubelet_extra_args:
 # 8 GiB swap for memory pressure relief (default 16G is too much for 16G RAM node)
 swap_file_size_mb: 8192
 
+# Let Burstable pods use that swap (the kubelet default, NoSwap, pins memory.swap.max to 0), so a CI
+# rustc that outgrows the runner's RAM limit gets slow instead of OOM-killed. Each container gets
+# (memory request / node RAM) x swap size, so the runner's share is set by its memory request in
+# platform/ci-runners/resources/statefulset-amd64.yaml. Only for this node: no etcd here. Never on
+# prusik, whose swapfile shares the disk with etcd (docs/troubleshooting/prusik-etcd-swap-thrash.md).
+k3s_kubelet_config:
+  memorySwap:
+    swapBehavior: LimitedSwap
+
 # Node-local storage for the ci-runner-amd64 pod (platform/ci-runners). hostPath
 # rather than PVCs: this node has no ZFS pool and there is deliberately no local
 # StorageClass (planning/k8s-amd64-1-node-addition.md, TODO-6.3).

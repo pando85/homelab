@@ -18,7 +18,7 @@ isolation.
 | Data volume | `/opt/data` on PVC `hermes-data` (100Gi, openebs-zfspv) |
 | Backups | Daily ZFS snapshots (maxCount=5, 01:00 UTC), quarterly Velero |
 | Resources | 500m-8 CPU, 1-4Gi RAM |
-| Dashboard | `hermes.internal.grigri.cloud` (port 9119, OIDC via Kanidm) |
+| Dashboard | `hermes.internal.grigri.cloud` (port 9119, its own OIDC login via Kanidm, no Envoy `SecurityPolicy`: [why](envoy-oidc-breaks-quoted-app-cookies.md)) |
 | Inference | Custom provider `isidoro` (Kiais) at `isidoro.grigri.cloud/v1` |
 
 ## Key Files

@@ -170,9 +170,17 @@ one entry per route:
 | Kanidm group | Scope granted | Route gated |
 |---|---|---|
 | `mcp-context7-users` | `mcp_context7` | `/context7/mcp` |
-| `mcp-firecrawl-users` | `mcp_firecrawl` | `/firecrawl/mcp` |
+| `mcp-firecrawl-users` | `mcp_firecrawl`, `openid`, `email` | `/firecrawl/mcp` |
 | `mcp-playwright-users` | `mcp_playwright` | `/playwright/mcp` |
 | `grafana-users` | `mcp_grafana` | `/grafana/mcp` |
+
+The firecrawl entry is the deliberate exception (2026-12-17): ChatGPT's connector is a standard
+OIDC client and always requests `openid email` alongside the route scope. Since Kanidm refuses the
+whole authorization when any requested scope is ungranted, `mcp-firecrawl-users` also grants
+`openid`/`email`, and the firecrawl route alone accepts identity-bearing bearers (its authorization
+rules dropped the `!has(jwt.email)` / `!has(jwt.preferred_username)` gates). Firecrawl has no
+per-caller upstream identity, so identity claims change nothing there; the other routes keep the
+no-identity-claims rules. See `docs/troubleshooting/mcp-gateway-chatgpt-connector.md`.
 
 Workloads use a single group (`mcp-gateway-agents`) that keeps **all three** MCP scopes plus
 `openid`/`email`/`profile`. The asymmetry is deliberate: splitting workloads into the per-route human

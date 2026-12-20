@@ -83,6 +83,36 @@
       dest: "{{ k3s_service_file }}"
   notify: Restart k3s
 
+- name: Configure kubelet drop-in
+  when: k3s_kubelet_config | length > 0
+  block:
+    - name: Ensure kubelet drop-in directory exists
+      file:
+        path: "{{ k3s_kubelet_config_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Deploy kubelet drop-in
+      copy:
+        content: |
+          # Managed by ansible: metal/roles/k3s
+          {{ {'apiVersion': 'kubelet.config.k8s.io/v1beta1', 'kind': 'KubeletConfiguration'}
+             | combine(k3s_kubelet_config) | to_nice_yaml(indent=2) }}
+        dest: "{{ k3s_kubelet_config_dir }}/10-ansible.conf"
+        owner: root
+        group: root
+        mode: "0600"
+      notify: Restart k3s
+
+- name: Remove kubelet drop-in when unused
+  when: k3s_kubelet_config | length == 0
+  file:
+    path: "{{ k3s_kubelet_config_dir }}/10-ansible.conf"
+    state: absent
+  notify: Restart k3s
+
 - name: Configure system.slice memory budget for k3s protection
   # Kernel cgroup v2 requires ancestor memory.low >= children's effective low.
   # Drop-in on system.slice gives the parent budget; daemon-reload (in the Restart

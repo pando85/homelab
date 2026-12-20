@@ -1,0 +1,143 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/library/common/values.schema.json
+
+# --------------------------------------------------------------------------
+# Forgejo MCP backend for the public MCP gateway plane.
+#
+# Deliberately its own namespace/pod (not a sidecar, not loopback): the gateway
+# reaches it only over the cluster network, so NetworkPolicy can enforce
+# "gateway -> this backend" and "this backend -> only the Forgejo API".
+#
+# Facts verified against this exact image (see test/mcp-gateway/README.md):
+#   * image is linux/amd64 only, USER 65532, WORKDIR /app
+#   * entrypoint /app/forgejo-mcp; --transport http serves Streamable HTTP
+#     at /mcp (GET /mcp without Authorization -> 401, wrong Host -> 403)
+#   * --allowed-hosts is mandatory: the server refuses to start without it,
+#     and rejects requests whose Host header is not listed
+#   * no token is configured on the server (multi-tenant mode): every HTTP
+#     request must carry Authorization, and the caller's per-user Forgejo
+#     OAuth2 bearer passes through from the gateway unchanged
+#   * the server issues Mcp-Session-Id on initialize and requires it on
+#     subsequent requests (400 "Missing session ID" without), so the gateway
+#     route MUST use statefulMode: stateful
+# --------------------------------------------------------------------------
+app-template:
+  controllers:
+    forgejo-mcp:
+      type: deployment
+      strategy: RollingUpdate
+      replicas: 1
+      pod:
+        enableServiceLinks: false
+        automountServiceAccountToken: false
+        # The upstream image is amd64-only (verified: single-arch manifest,
+        # linux/amd64). The cluster has ARM64 nodes, so pin the architecture or
+        # the scheduler can place this pod where it can never start.
+        # Pin to prusik node for consistency with the gateway planes and Hermes.
+        # Owner decision: all MCP components pinned to prusik.
+        nodeSelector:
+          kubernetes.io/arch: amd64
+          kubernetes.io/hostname: prusik
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 65532
+          runAsGroup: 65532
+          seccompProfile:
+            type: RuntimeDefault
+      containers:
+        main:
+          image:
+            # renovate: datasource=docker depName=git.b4mad.industries/agentic-forges/forgejo-mcp
+            repository: git.b4mad.industries/agentic-forges/forgejo-mcp
+            # v3.7.1 is an amd64-only single-arch manifest (verified via the
+            # registry API), so the digest is pinned alongside the tag.
+            tag: v3.7.1
+            digest: sha256:a994aa5100a5dba31b90840c963e67f7c6896d1349a077ddbbeb0e515588bba4
+          args:
+            - --transport
+            - http
+            - --host
+            - 0.0.0.0
+            - --http-port
+            - "3000"
+            # Measured 2026-12-17 (pod refusal log): the gateway's MCP hop sends
+            # Host: forgejo-mcp.forgejo-mcp.svc.cluster.local — the BARE service
+            # name, no port (autoHostname; a target-level Host set with :3000 did
+            # not take effect). Allowlist that name plus the public name used by
+            # the exec probes, which connect directly.
+            - --allowed-hosts
+            - mcp.grigri.cloud,forgejo-mcp.forgejo-mcp.svc.cluster.local
+            - --url
+            - https://git.grigri.cloud
+          # No FORGEJO_ACCESS_TOKEN or any env token. The server runs in
+          # multi-tenant mode: every request must carry Authorization, and
+          # the caller's per-user Forgejo OAuth2 bearer passes through from
+          # the gateway unchanged (Option C — Forgejo is the OAuth2 AS).
+          env:
+            HOME: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 96Mi
+            limits:
+              memory: 384Mi
+          probes:
+            liveness: &probes
+              enabled: true
+              custom: true
+              spec:
+                exec: &execProbe
+                  # Bash builtins ONLY. Measured 2026-12-17: as uid 65532 this
+                  # image resolves no external binaries (grep/head: command not
+                  # found), so a grep-based probe kills the pod in a crash loop
+                  # while the server itself is healthy. GET /mcp without
+                  # Authorization answers 401 — proves serving + auth enforcement.
+                  command:
+                    - /bin/bash
+                    - -c
+                    - |
+                      exec 3<>/dev/tcp/127.0.0.1/3000
+                      printf 'GET /mcp HTTP/1.1\r\nHost: mcp.grigri.cloud\r\nConnection: close\r\n\r\n' >&3
+                      IFS= read -r line <&3
+                      [[ "$line" == *401* ]]
+                initialDelaySeconds: 5
+                periodSeconds: 10
+                timeoutSeconds: 5
+                failureThreshold: 3
+            readiness: *probes
+            startup:
+              enabled: true
+              custom: true
+              spec:
+                exec: *execProbe
+                failureThreshold: 30
+                periodSeconds: 5
+                timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+  service:
+    forgejo-mcp:
+      controller: forgejo-mcp
+      ports:
+        http:
+          port: 3000
+          protocol: TCP
+
+  persistence:
+    tmp:
+      type: emptyDir
+      globalMounts:
+        - path: /tmp
+
+  configMap: {}
+
+  # No ingress: reachable only in-cluster, and only from the gateway pod.
+  ingress: {}
+  # No metrics endpoint. The upstream image exposes no /metrics path.
+  # Gateway-side signals (audit log, HTTP status codes) are the only
+  # observability available.
+  serviceMonitor: {}

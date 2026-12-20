@@ -112,8 +112,10 @@ V6_PROMOTE, V6_ROLLBACK, V62_PROMOTE = "2026-11-11T22:11:00Z", "2026-11-11T22:40
 V6_REPROMOTE = "2026-11-12T14:44:05Z"
 V63_PROMOTE = "2026-11-12T23:18:18Z"     # v6.3 (arm r3 of v6.3r), owner override
 V64_PROMOTE = "2026-11-16T16:30:33Z"     # v6.4 (arm s2 of v6.4, raw 0.983), owner override (`promotion.promoted_at`)
+V65_PROMOTE = "2026-12-15T11:37:14Z"     # v6.5 (final A4, raw 0.9895), owner override (`promotion.promoted_at`)
 ERAS = (
-    ("oye_kivi_ctx4", V64_PROMOTE, None, None),
+    ("oye_kivi_ctx5", V65_PROMOTE, None, None),
+    ("oye_kivi_ctx4", V64_PROMOTE, V65_PROMOTE, None),
     ("oye_kivi_ctx3", V63_PROMOTE, V64_PROMOTE, None),
     ("oye_kivi_ctx", V6_REPROMOTE, V63_PROMOTE, None),
     ("oye_kivi_ctx2", V62_PROMOTE, V6_REPROMOTE, None),

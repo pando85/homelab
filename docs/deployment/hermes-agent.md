@@ -20,7 +20,7 @@ Parameterize by instance name `N` (e.g., `hermes`, `hermes-2`, `hermes-3`):
 | Controller/Pod | `hermes-N` / `hermes-N-0` |
 | PVC | `hermes-N-data` |
 | Route | `hermes-N.internal.grigri.cloud` (`HTTPRoute` `hermes-N-internal`) |
-| Kanidm OAuth2 Client | `hermes-N` (dashboard login) and `hermes-N-envoy` (gateway `SecurityPolicy`) |
+| Kanidm OAuth2 Client | `hermes-N` (dashboard login, the only login on the route) |
 | Kanidm Group | `hermes-users` (shared across `hermes` to `hermes-4`; `hermes-5` has its own owner-only `hermes-5-users`) |
 | ServiceAccount | `hermes-agent` (in namespace `hermes-N`) |
 | Snapshot Schedule | `hermes-N-zfs-backups` |
@@ -62,11 +62,17 @@ Copy from an existing instance and replace:
 - PVC claim: `hermes-data` → `hermes-N-data`
 - `advancedMounts` keys: `hermes` → `hermes-N`
 
-**Important**: the `SecurityPolicy` (`templates/security-policy.yaml`) and the `hermes-N-envoy`
-client (`templates/kanidm-oauth2-client-envoy.yaml`) keep the scope map group `hermes-users` — all
-instances share the same Kanidm group — but each instance has its own client and its own claim
-value (`access` = `[hermes-N-envoy]`). Recipe:
-[`gateway-api-routes.md`](../conventions/gateway-api-routes.md#authentication).
+**Important**: the dashboard's own OIDC login is the only one. Do not add an Envoy Gateway OIDC
+`SecurityPolicy` to the route: Envoy rewrites the `Cookie` header and the dashboard login then fails
+with `Unknown provider in cookie`
+([details](../troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md)). Access is limited by the
+scope map group of the `hermes-N` client (step 6): Kanidm issues no token to anyone else.
+
+The dashboard serves a few paths without a login, to anyone who can reach the internal gateway: the
+login page and static assets, `/api/health`, `/api/status` (version, gateway and messaging platform
+state, session count), `/api/model/info`, `/api/config/defaults`, `/api/config/schema` and the theme
+and plugin lists. `/api/cron/fire` checks its own JWT. The list is in the image,
+`hermes_cli/dashboard_auth/public_paths.py` and `middleware.py`: look at it again on version bumps.
 
 ### 4. Create `templates/pvc.yaml`
 
@@ -312,10 +318,13 @@ done
 and send the bot a message that needs a tool: only the answer arrives, no tool progress lines.
 
 **Deliberately not part of the standard** (keys the others carry that an instance must decide on itself):
-`approvals.*` set to auto-approve and the confirmation prompts switched off (weaker safety prompts),
-`security.*`, `skills.disabled` and `skills.guard_agent_created: false`, `curator.enabled: true`, the
+`approvals.*` set to auto-approve and the confirmation prompts switched off (weaker safety prompts) —
+`hermes-5` adopted this by owner decision on 2026-12-19, pinned in its managed config, with
+`cron_mode: approve` on top (the others keep `deny`); containment of worker text there is the toolset
+pin, not the approval prompt — `security.*`, `skills.disabled` and `skills.guard_agent_created: false`, `curator.enabled: true`, the
 memory and background-review settings (an instance that reads untrusted text, such as `hermes-5`, switches
-them off, see below), `model`/provider (previous section) and the browser, terminal and MCP sections.
+them off, see below), `model`/provider (previous section), the browser, terminal and MCP sections, and
+cron scheduling (`cron.allow_agent_scheduling: true` on `hermes-5`, see below).
 
 ### Configure Telegram
 
@@ -365,13 +374,15 @@ kubectl --context=grigri logs -n hermes-N hermes-N-0 --tail=50
 Runbook for a **new Hermes instance that coordinates Forkline staging runners from outside**
 (an "external Foreman"), with `apps/hermes-5` as the worked example. It starts worker tasks through
 the Forkline MCP server, is woken by a signed webhook when a worker ends, reads the result and tells
-the owner on Telegram only when a human is needed. Unlike `hermes` to `hermes-4`, its configuration
-is in Git (Hermes managed scope, secrets from Vault) instead of copied onto the volume. The general
-procedure above (chart, Kanidm, route) still applies; this section adds what is specific.
+the owner on Telegram only when a human is needed. Unlike `hermes` to `hermes-4`, its *managed* config is
+in Git (Hermes managed scope, secrets from Vault) instead of copied onto the volume — but what is on the
+volume has grown: the skills, the Telegram topic list, the SSH key and working clone, and persistent
+memory all live on the PVC and are not in this public repository. The general procedure above (chart,
+Kanidm, route) still applies; this section adds what is specific.
 
 ```text
 Forkline staging worker --HTTPS 443--> Envoy internal (192.168.193.13)
-   POST https://hermes-5.internal.grigri.cloud/hooks/forkline   (Exact path, POST only, no OIDC)
+   POST https://hermes-5.internal.grigri.cloud/hooks/forkline   (Exact path, POST only, no login)
         |
         v   pod hermes-5 (Kata, prusik)
    receiver :8080   verify Standard Webhooks signature + timestamp, echo the subscription
@@ -388,14 +399,18 @@ What is where:
 | Piece | Source |
 |---|---|
 | `/etc/hermes/config.yaml` (model, tool surface, MCP servers, webhook route) | `apps/hermes-5/files/hermes-managed-config.yaml`, Hermes managed scope: wins over the volume's `config.yaml` leaf by leaf, the agent cannot change it |
-| Foreman skill | `apps/hermes-5/files/skills/forkline-foreman/SKILL.md`, copied to `/opt/data/skills/` by an init container on every start |
+| Skills (forkline-foreman, forkline-blog) | `/opt/data/skills/<name>/SKILL.md` on the PVC; not in git (see "Pod-resident skills" below) |
+| Working clone for the blog workflow | `/opt/data/repos/forkline-ops` on the PVC, over SSH with the `hermes-agent` deploy key (see "Repo access from the pod" below) |
 | Receiver | `apps/hermes-5/files/receiver.py` (stdlib Python, sidecar), tests `apps/hermes-5/tests/test_receiver.py` |
+| Per-workflow reply routing | plugin `apps/hermes-5/files/foreman_routing.py` + route script `files/forkline_route.py`, installed on the PVC by the `install-foreman-routing` init container; tests `tests/test_foreman_routing.py`. On a human Telegram turn that starts a workflow (`start_task` with `correlation_id: h5-*`) the plugin records the chat/topic in `/opt/data/foreman-routing.db`; background continuations of a recorded workflow are allowed, unrecorded ones are blocked. The webhook route script looks the destination up by correlation_id and fills `deliver_extra` (`chat_id`/`thread_id`), so a completion lands in the topic the work started in; unknown origins fall back to the Telegram home channel, never a guessed topic. The database and the plugin code stay on the PVC; nothing is committed |
 | Subscription keeper | `apps/hermes-5/files/keeper.py`, enabled in `values.yaml` since the second PR (step 9) |
 | Grafana MCP | same pattern as `apps/hermes`: Kanidm service account `hermes-5-mcp` (token Secret `hermes-5-mcp-token`), `files/mcp_gateway_token.py` (byte-identical copy, guarded by `tests/test_render.py`) as init container + refresher sidecar, member of `mcp-gateway-agents` in `apps/mcp-gateway/values.yaml` |
+| Forgejo MCP | `homelab-forgejo` in the managed config, passthrough route `https://mcp.grigri.cloud/forgejo/mcp`: a dedicated scoped Forgejo PAT (`secret/hermes-5/forgejo-token`, scopes `read:repository write:repository read:issue write:issue read:user`) injected as `FORGEJO_TOKEN` and sent as the Bearer on every request. No OAuth flow, no Kanidm scope. Granted to `cli`/`telegram` only, never to webhook/cron (`planning/forgejo-mcp-deployment.md`, Option C) |
 | Secrets | ExternalSecrets (`templates/external-secrets.yaml`); the Isidoro key is not one of them (`auth.json`, step 8) |
 | Dashboard group | `hermes-5-users` (`templates/kanidm-group.yaml`), owner only |
 
-Tests: `python3 apps/hermes-5/tests/test_receiver.py`, `test_render.py` and `test_hermes_toolsets.py`.
+Tests: `python3 apps/hermes-5/tests/test_receiver.py`, `test_render.py`, `test_foreman_routing.py` and
+`test_hermes_toolsets.py`.
 The Hermes ones run the pinned Hermes release's real code: the first run clones it (shallow) and builds
 a small virtualenv under `~/.cache/homelab-hermes/<tag>`; offline, set `HERMES_SRC` (a checkout) and
 `HERMES_PYTHON` (an interpreter with `aiohttp`, `PyYAML`, `requests`, `httpx`), otherwise they skip
@@ -415,6 +430,7 @@ entry is written by an agent and no secret is ever put on a command line or in G
 | Vault path | Key | Value | Read by (Secret) |
 |---|---|---|---|
 | `secret/hermes-5/forkline-token` | `token` | a Forkline staging personal access token with the scopes listed in Forkline's Hermes guide, expiry at most 90 days (staging web app: Settings -> API Tokens; the CLI v0.86.0 cannot grant the events scope, use the web UI) | agent (`hermes-5-hermes-env`), keeper |
+| `secret/hermes-5/forgejo-token` | `token` | a Forgejo PAT named `hermes-5-mcp` (git.grigri.cloud: Settings -> Applications -> New access token), resource access "All", scopes `read:repository write:repository read:issue write:issue read:user`. The Forgejo API refuses PAT creation with token auth ("auth method not allowed"), use the web UI | agent (`hermes-5-hermes-env`, `FORGEJO_TOKEN`) |
 | `secret/hermes-5/forkline-webhook` | `secret` | `whsec_` + base64 of 32 random bytes (Forkline -> receiver) | receiver (`hermes-5-forkline-receiver`), keeper |
 | `secret/hermes-5/forkline-hermes-route` | `secret` | `whsec_` + base64 of 32 random bytes (receiver -> Hermes) | agent and receiver |
 | `secret/hermes-5/telegram` | `bot-token` | the new bot's token (one bot per instance) | agent (`TELEGRAM_BOT_TOKEN`) |
@@ -453,9 +469,9 @@ private address. The callback URL must be `https` on 443 with an exact host and 
   token exchange be refused.
 
 **5. Chart, receiver, route and DNS.** `apps/hermes-5` (copy it for a new instance and rename). Points
-that bite: the route `forkline-hook` is an Exact `/hooks/forkline` match for `POST`, without OIDC, and
-removes `X-Auth-Request-*` request headers; **both routes carry the annotation
-`external-dns.kubernetes.io/enabled: "true"`** because there is no wildcard DNS for
+that bite: the route `forkline-hook` is an Exact `/hooks/forkline` match for `POST`, goes to the
+receiver instead of the dashboard, and removes `X-Auth-Request-*` request headers; **both routes
+carry the annotation `external-dns.kubernetes.io/enabled: "true"`** because there is no wildcard DNS for
 `*.internal.grigri.cloud` (without it the host does not resolve, from the cluster or the LAN).
 
 **6. Merge order.** (a) Vault entries (step 1), (b) the Forkline operator changes (step 3),
@@ -485,8 +501,8 @@ sign-up); this is expected.
   Nothing else is copied: not `config.yaml`, not `.env`. **The model changes only in Git**: the managed
   config pins `model.default`, `model.provider` and `model.base_url`, so picking another model in the
   dashboard is silently ignored.
-- Dashboard access: `kanidm group add-members hermes-5-users <you>`; until then the dashboard answers
-  403. Then send the bot one message from an allowed Telegram account (step 2).
+- Dashboard access: `kanidm group add-members hermes-5-users <you>`; until then Kanidm
+  refuses the login. Then send the bot one message from an allowed Telegram account (step 2).
 
 **9. Subscription (enable the keeper), once steps 7 and 8 are healthy.** Set
 `app-template.controllers.hermes-5.containers.forkline-keeper.enabled: true` (it also renders the
@@ -516,37 +532,191 @@ PY
 `GET /v1/event-subscriptions` (same token) lists it. Rotating `forkline-webhook` needs a new subscribe
 with the new secret; rotating `forkline-hermes-route` only a pod restart (Reloader does it).
 
+### Pod-resident skills
+
+Skills live at `/opt/data/skills/<name>/SKILL.md` on the PVC, not in this public repository. The
+init container that used to copy them from a ConfigMap has been removed. Canonical copies are kept
+pod-side; the repository holds no skill files.
+
+Current skills on hermes-5:
+
+| Skill | PVC path | Purpose |
+|---|---|---|
+| `forkline-foreman` | `/opt/data/skills/forkline-foreman/SKILL.md` | Coordinate Forkline staging workers |
+| `forkline-blog` | `/opt/data/skills/forkline-blog/SKILL.md` | Blog post drafting workflow |
+
+Because the skills are not in Git, the rules they carry are reviewed only on the pod: `forkline-blog`
+holds the workflow's containment rules (verify before acting), and the pipeline record it works from is
+private (`multivara/automations`, `playbooks/blog-pipeline/`). Nothing in this repository or in these
+files carries a credential or the owner's chat id.
+
+**Update workflow.** Copy the new skill into the pod and restart the gateway so Hermes reloads it:
+
+```bash
+# Create the skill directory if it does not exist yet
+kubectl --context=grigri exec -n hermes-5 hermes-5-0 -c hermes-5 -- \
+  mkdir -p /opt/data/skills/<name>
+
+# Copy the skill file into the hermes-5 container
+kubectl --context=grigri cp /path/to/SKILL.md hermes-5/hermes-5-0:/opt/data/skills/<name>/SKILL.md \
+  -c hermes-5
+
+# Restart the gateway (s6-overlay auto-restarts it)
+kubectl --context=grigri exec -n hermes-5 hermes-5-0 -- pkill -f "hermes gateway"
+```
+
+**Caveat.** Skills live on the PVC (`/opt/data/skills/`). If the PVC is recreated from scratch,
+skills are lost and must be re-copied. Daily ZFS snapshots of the PVC exist, so restoring from a
+recent snapshot preserves them.
+
+### Repo access from the pod
+
+The blog workflow needs `multivara/forkline-ops`, and the credential is an **SSH deploy key only** —
+there is no Forgejo token for hermes instances and nothing to put in Vault. The `hermes-agent` key
+`hermes-0` already uses is copied pod-to-pod, so no private key material touches a workstation:
+
+```bash
+kubectl --context=grigri -n hermes exec hermes-0 -c hermes -- tar -C /opt/data/home -cf - .ssh |
+  kubectl --context=grigri -n hermes-5 exec -i hermes-5-0 -c hermes-5 -- tar -C /opt/data/home -xf -
+```
+
+Then `chmod 700 /opt/data/home/.ssh`, `chmod 600` on the key, and the `/opt/data/.ssh` symlink that
+`hermes-0` has. `known_hosts` arrives inside that tar and already covers `[git.grigri.cloud]:29518`, so
+confirm the offered host key against it (`ssh-keygen -lf`) instead of scanning the host fresh. The clone
+is `/opt/data/repos/forkline-ops`; `pull --ff-only` is the intended use and pushing from it is not.
+
+**The part that bites:** the agent runs as `hermes` (uid 10000) whose passwd home is `/opt/data`, and
+`ssh` and `git` resolve the home directory from the **passwd entry, not `$HOME`** — setting `HOME=...` on
+a `kubectl exec` (which lands in the container as root, home `/root`) does not redirect `~/.ssh`. The
+symptom is `Host key verification failed` even with a correct, well-permissioned `/opt/data/home/.ssh`.
+Run repository commands as the agent user instead:
+
+```bash
+kubectl --context=grigri exec -n hermes-5 hermes-5-0 -c hermes-5 -- \
+  runuser -u hermes -- git -C /opt/data/repos/forkline-ops pull --ff-only
+```
+
+The git identity is `user.name`/`user.email` in `/opt/data/.gitconfig` (what the agent user reads), with
+a copy at `/opt/data/home/.gitconfig` matching `hermes-0`. The file and terminal tools granted on
+`telegram` and `cli` reach this key, so the clone is inside the owner-path blast radius described under
+"Tool surface and what the dashboard shows".
+
+### BLOG topic in the volume config
+
+The Telegram DM topic list lives in the **volume** config (`/opt/data/config.yaml`, under
+`platforms.telegram.extra.dm_topics`), not in the managed config. Shape (`chat_id` is the owner's user
+id, which in a private chat equals it; `thread_id` is the topic Bot API created):
+
+```yaml
+platforms:
+  telegram:
+    extra:
+      dm_topics:
+        - chat_id: <CHAT_ID>
+          topics:
+            - name: BLOG
+              thread_id: <THREAD_ID>
+```
+
+**Why it is not managed.** The Telegram adapter reads its `extra.dm_topics` from the effective config
+and, for a named topic, reuses `thread_id` when the entry has one; otherwise it calls
+`createForumTopic` and saves the new id back into `/opt/data/config.yaml`
+(`_persist_dm_topic_thread_id`). The managed overlay replaces list-valued keys wholesale rather than
+merging into them, so a managed `dm_topics` entry shadows the volume entry and the saved `thread_id`
+is never seen. Declaring the topic in Git therefore recreated it on every start: three `BLOG` topics
+after three boots, each one overwriting the id saved by the last. The managed section now carries a
+comment only, and the volume entry holds the id, so restarts reuse the single topic.
+
+**Changing the topics.** Edit the volume config — the owner-only dashboard (`hermes-5-users`; the file,
+config and environment pages are the owner's) or `kubectl --context=grigri exec -n hermes-5 hermes-5-0
+-c hermes-5 -- $EDITOR /opt/data/config.yaml` — keep `chat_id` equal to `TELEGRAM_HOME_CHANNEL`, drop
+`thread_id` to have Hermes create a fresh topic, then restart the gateway:
+
+```bash
+kubectl --context=grigri exec -n hermes-5 hermes-5-0 -c hermes-5 -- pkill -f "hermes gateway"
+```
+
+Set the file to `0640 hermes:hermes` if you touch it by hand. Removing a stray topic:
+`curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/deleteForumTopic" -d
+chat_id=$TELEGRAM_HOME_CHANNEL -d message_thread_id=<ID>` from inside the pod, so no token is
+entered on a workstation. Keep the newest id and delete the rest.
+
+**Caveat.** `config.yaml` is on the PVC. A PVC recreated from scratch loses the pinned `thread_id` and
+Hermes creates a new topic on the next start (harmless, but it is a new thread); a restore from one of
+the daily ZFS snapshots keeps it.
+
 ### Tool surface and what the dashboard shows
 
 Worker output is untrusted text that reaches the agent through four entry points: the webhook route,
 Telegram, cron and the dashboard chat. The pod environment holds the Forkline token, the Telegram token,
-the route secret and the OIDC client secret. So the managed config gives **every** entry point only the
-MCP servers: `agent.disabled_toolsets` (applied last, to every platform) removes shell, files, code
-execution, browser, web, skills management, memory, delegation and cron tools, and
-`platform_toolsets` pins `cli` (the dashboard chat), `telegram` to Forkline + Grafana, and `webhook` and
-`cron` to Forkline only. `tests/test_hermes_toolsets.py` proves it with the real Hermes code: resolved
-toolsets per entry point, the tool list each would get, and a control run without the managed config
-that shows the tools it excludes.
+the route secret and the OIDC client secret. The machine tools are granted per entry point — only to the
+two the owner types into — so the paths a worker reaches still get nothing of that kind:
 
-Stateless Foreman: no memory (an injection carrier) and no scheduled run. Besides the toolsets, the managed
-config switches off Hermes' automatic background review and the skill curator (`auxiliary.background_review.enabled`,
-`curator.enabled`), which fork a review agent with its own memory/skill tool whitelist that ignores
-`agent.disabled_toolsets`, plus the memory prompt injection and the nudge intervals. The other instances keep
-these on. Forkline is the ledger: the
-skill reads `list_events`, `get_task_result` and `list_tasks`, uses deterministic `h5-...` correlation
-ids and idempotency keys, and the owner can ask in Telegram to "catch up" after an outage. There is no
-reconcile cron job (a Hermes cron run has no memory, so it could not keep a cursor).
+- `platform_toolsets` pins `cli` (the dashboard chat) and `telegram` to
+  `[forkline, homelab-grafana, homelab-forgejo, file, terminal, memory, cronjob]`, `cron` to
+  `[forkline, cronjob]`, and `webhook` to `[forkline]`. A pin is an allowlist, so the worker-carrying
+  paths get no shell, no files and no memory: what a worker says cannot be written down and read back
+  into a later run. The route holds no native tool beyond the harmless `clarify`; cron holds only
+  `cronjob`.
+- `agent.disabled_toolsets` (subtracted last, for every platform) keeps web, search, browser, code
+  execution, skills management, delegation, session search, vision and the rest off everywhere,
+  including on the two paths that now do have files and a shell.
+- **Cron scheduling is on (owner decision 2026-12-19).** `cron.allow_agent_scheduling: true` drops
+  Hermes' built-in policy denial of the `cronjob` toolset for cron-spawned runs (the "cron-librarian"
+  pattern), and `cronjob` joins the `cli`/`telegram`/`cron` pins and leaves `disabled_toolsets` — the
+  gate alone is a no-op while the denylist or the allowlists block it. The owner can schedule from chat,
+  and a cron run can manage the cron table. The webhook route stays Forkline-only, so worker text on the
+  route cannot schedule jobs; cron still gets no shell, files or memory.
+
+**Two details of how Hermes resolves that cost time.**
+
+- **`coding` and `debugging` had to leave `disabled_toolsets`** along with `file`, `terminal` and
+  `memory`. They are composites containing every file, terminal and memory tool, and the agent subtracts
+  the list at TOOL granularity (`tools/toolsets.py::_prune_toolsets_stripped_by_disabled` also drops a
+  toolset whose tools are all stripped). Keeping them makes the pin a silent no-op: it reads correctly in
+  the config and only `memory` comes through. Their other tools stay off through the individual entries,
+  which the test asserts (`web`, `browser`, `code_execution`, `skills`, `delegation`, `session_search`).
+- **Memory is on, so the forks that write to it by themselves must not be.** `memory.memory_enabled` and
+  `user_profile_enabled` are true with hermes-0's limits (`memory_char_limit: 2200`, `user_char_limit:
+  1375`, `flush_min_turns: 6`, `nudge_interval: 10`). `auxiliary.background_review.enabled`,
+  `curator.enabled` and `skills.creation_nudge_interval` deliberately stay `false`/`false`/`0`: background
+  review and the curator fork an agent with its own memory/skill whitelist that ignores both
+  `agent.disabled_toolsets` and the per-route `toolsets` pin, so they would capture worker text into
+  memory however the routes are pinned. The other instances keep them on.
+
+`tests/test_hermes_toolsets.py` proves the result with the real Hermes code: the toolsets and the tool
+list per entry point, that the machine tools reach `cli` and `telegram` only and never the route, cron or
+webhook, and that nothing else arrived with them.
+
+Memory serves the owner's own work, not the Foreman's. That path is still stateless by pin and Forkline
+is still its ledger: the skill reads `list_events`, `get_task_result` and `list_tasks`, uses deterministic
+`h5-...` correlation ids and idempotency keys, and the owner can ask in Telegram to "catch up" after an
+outage. There is no reconcile cron job. What keeps the blog workflow from acting on its own — verify
+before acting — is a rule in the `forkline-blog` skill, not something the toolsets enforce; its pipeline
+record is private (`multivara/automations`, `playbooks/blog-pipeline/`) and not in this repository.
 
 What stays exposed:
 
-- **The two MCP servers are the blast radius.** The Forkline token can start and stop staging runners
-  within the token's scopes and budget; the Grafana service account is a Viewer.
+- **The two MCP servers are the blast radius on the worker path.** The Forkline token can start and stop
+  staging runners within the token's scopes and budget; the Grafana service account is a Viewer.
+- **Files, a shell and memory on the owner's path.** `telegram` and `cli` can read and write the pod as the
+  agent user (`hermes`, uid 10000, home `/opt/data`): the whole PVC, the SSH deploy key under
+  `/opt/data/home/.ssh`, the Forkline clone, the pod environment. Prompt injection reaching those two
+  paths therefore has real local effect — the containment is who may talk to them (`hermes-5-users`,
+  `TELEGRAM_ALLOWED_USERS`, owner only) and that worker text arrives on the pinned route instead.
+- **Memory persists** in `/opt/data/memories/` on the PVC and is carried between sessions. Nothing on the
+  worker path can write it (no memory tool there, and the auto-capture forks are off), so its content is
+  what the owner's own conversations put there.
 - **Dashboard.** `GET /api/config` returns the config with `${VAR}` expanded, so whoever can log in to
   the dashboard reads the Forkline token and the route secret. Hermes has no header source that stays
   unexpanded (`${env:VAR}` expands the same way and other sources are not resolved), so the mitigation is
   access: only `hermes-5-users`, owner only, instead of the shared `hermes-users` whose members are
   managed by hand and not recorded in Git. The dashboard's file, config and environment pages are the
   owner's by the same rule. Other dashboard pages were not audited.
+- **Not pinned away:** `api_server` and `discord` are not enabled by this chart, but they are also not
+  pinned, so they take whatever `agent.disabled_toolsets` allows — which now includes file, terminal and
+  memory. Enabling either is a config change that widens the shell surface; the test records the current
+  answer rather than assuming the old one.
 - Not restricted by config: the owner's own `kubectl exec` and dashboard access (by design), and the
   receiver's shared connection slots (a flood of slow unsigned connections is cut at 10 s, but can still
   delay a delivery; Forkline retries).
@@ -561,11 +731,18 @@ What stays exposed:
   (owner-approved); the Foreman has no tool that uses them.
 - `advanced` (the model tier) is unconfirmed until first use.
 - **Dashboard chat toolset.** The chat in the dashboard is built by the TUI gateway (`tui_gateway`) from the
-  `cli` pin plus the `project` toolset (three workspace-registry tools behind the `tool_search` bridge; no
-  shell, files or web), and it does **not** apply `agent.disabled_toolsets`. If loading the config throws it
-  falls back to every toolset. The `cli` pin is therefore the only control on that path, and the dashboard
-  is owner only (`hermes-5-users`). `test_hermes_toolsets.py` runs `tui_gateway`'s own toolset construction
-  and asserts exactly the pin plus `project`; it cannot test the failure fallback.
+  `cli` pin — `forkline`, `homelab-grafana`, `file`, `terminal`, `memory` — and it does **not** apply
+  `agent.disabled_toolsets`, so anything reachable there is reachable through the pin alone. `project` is
+  still disabled and the TUI catalog resolves to the file/terminal/memory tools (plus `process_manage`,
+  which registers with the terminal toolset). If loading the config throws it falls back to every toolset.
+  The `cli` pin is therefore the only control on that path, and the dashboard is owner only
+  (`hermes-5-users`). `test_hermes_toolsets.py` runs `tui_gateway`'s own toolset construction and asserts
+  the pin and that catalog; it cannot test the failure fallback.
+- **Tool-surface tests run against a newer Hermes than the image.** `/tmp/opencode/hermes-src` is not the
+  pinned tag: five of the original ten assertions fail against the *committed* config with that checkout,
+  and some pinned strings differ (per-route `toolsets` is keyed on `user_id` there, and it logs topic
+  reuse the deployed build does not). The expectations encode the intended resolution; re-check them
+  against the image's own release before trusting a green run as proof about the pod.
 
 ### Troubleshooting
 
@@ -581,7 +758,8 @@ What stays exposed:
 | Pod in `CreateContainerConfigError` | A Vault entry is missing or misnamed (`kubectl --context=grigri describe externalsecret -n hermes-5`). |
 | Agent answers 401 from `isidoro.grigri.cloud`, or "model not found" | `auth.json` missing, wrong or root-owned, or the tier does not exist: see "Model provider: Isidoro". |
 | `hermes-5.internal.grigri.cloud` does not resolve | The `external-dns.kubernetes.io/enabled: "true"` annotation is missing on the HTTPRoute (no wildcard DNS). |
-| Dashboard login answers 403 | Your account is not in `hermes-5-users` (step 8). |
+| Kanidm refuses the dashboard login | Your account is not in `hermes-5-users` (step 8). |
+| Dashboard login fails with `Unknown provider in cookie: 'self-hosted\\073state=...` | An Envoy OIDC `SecurityPolicy` is on the route: remove it ([details](../troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md)). |
 
 ### To verify on the first live delivery
 
@@ -613,13 +791,22 @@ can no longer be auto-migrated` for the volume's seeded `config.yaml`; the manag
   only after Hermes accepted the event, so a Hermes restart makes Forkline retry (30 s, 2 min, 5 min,
   10 min) instead of losing it.
 - **Event data is untrusted.** The route's toolset is the `forkline` MCP server only, and the route
-  prompt contains ids only (never `error_message`).
-- **Only `/hooks/forkline` is unauthenticated.** Everything else on the host stays behind Envoy OIDC.
+  prompt contains ids only (never `error_message`). Memory exists on this instance now, but the route
+  carries no memory tool and the auto-capture forks are off, so an event cannot write it; that is what
+  makes enabling `memory` on `cli`/`telegram` compatible with the worker path.
+- **Only `/hooks/forkline` bypasses the dashboard.** Everything else on the host goes to the dashboard
+  and its own OIDC login, except the public paths listed in "Create `values.yaml`" above.
   No NetworkPolicy, like `hermes` to `hermes-4` (an LLM harness would normally get one, see
   `docs/conventions/deploying-new-apps.md` 2.7, but ingress isolation is off cluster-wide and the
   existing instances have none; revisit for all instances together).
 
 ## Common Pitfalls
+
+### Dashboard Login Fails: `Unknown provider in cookie`
+
+An Envoy Gateway OIDC `SecurityPolicy` is on the dashboard route. **Solution**: remove it, the
+dashboard has its own OIDC login. See
+[Envoy OIDC breaks quoted app cookies](../troubleshooting/envoy-oidc-breaks-quoted-app-cookies.md).
 
 ### ArgoCD Shared Resource Conflicts
 
@@ -645,7 +832,7 @@ Each instance needs its own Kanidm OAuth2 client with a unique issuer URL (`open
 
 - [ ] Kanidm users are members of `hermes-users` (shared, `hermes` to `hermes-4`) or of the instance's own group (`hermes-5-users`)
 - [ ] DNS propagated for `hermes-N.internal.grigri.cloud`
-- [ ] Route and `SecurityPolicy` `Accepted` (`kubectl get httproute,securitypolicy -n hermes-N`)
+- [ ] Route `Accepted` and no `SecurityPolicy` on it (`kubectl --context=grigri get httproute,securitypolicy -n hermes-N`)
 - [ ] Dashboard accessible at `https://hermes-N.internal.grigri.cloud`
 - [ ] OIDC login works (Kanidm OAuth2 client registered)
 - [ ] Inference provider configured: `auth.json` copied and the Isidoro one-shot answers ("Model provider: Isidoro")
