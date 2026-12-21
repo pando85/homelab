@@ -175,12 +175,20 @@ grafana-mcp:
     timeoutSeconds: 3
     failureThreshold: 3
 
-  # Readiness probe: use the upstream chart default (tcpSocket on mcp-http port 8000).
-  # Do NOT define readinessProbe here — Helm deep-merges with the upstream default,
-  # and adding an httpGet handler alongside the upstream tcpSocket produces an invalid
-  # probe with 2 handler types (rejected by K8s). The default tcpSocket probe is
-  # correct: it verifies the MCP listener is up without sending a Host header (which
-  # would be rejected by --allowed-hosts validation).
+  # Readiness probe: tcpSocket on port 8081 (healthz side listener).
+  # Cannot use the upstream default (tcpSocket on mcp-http port 8000) because the
+  # CiliumNetworkPolicy (networkIsolation: true) blocks kubelet probes to port 8000
+  # — the CNP only allows fromEndpoints with specific labels, and kubelet doesn't
+  # carry those labels. Port 8081 is exempt in the CNP (allows from world).
+  # Cannot use httpGet because Helm deep-merges it with the upstream tcpSocket default,
+  # producing an invalid probe with 2 handler types (rejected by K8s).
+  readinessProbe:
+    tcpSocket:
+      port: 8081
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
 
   # The backend's /metrics endpoint is unverified: the pod image ships no HTTP client
   # (no curl, wget, or shell), so it cannot be probed from inside the pod, and a
