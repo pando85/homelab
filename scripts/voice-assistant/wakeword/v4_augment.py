@@ -134,6 +134,8 @@ def _train_chunk(args):
     ws = []
     for f in files:
         x = _read(f).astype(np.float64)
+        if cfg.get("tail", (0.0, 0.0))[1] > 0:  # silence after a tightly cut clip, before RIR and noise (v7 E1e)
+            x = np.concatenate([x, np.zeros(int(rng.uniform(*cfg["tail"]) / 1000 * RATE))])
         word_end = LAST_AUDIO - int(rng.uniform(0, 0.2) * RATE)
         ws.append(mix_clip(rng, x, cfg, TOTAL, LEAD, word_end))
     out = _through(fe, ws)
@@ -194,6 +196,8 @@ def main():
     ap.add_argument("--p-rir", type=float, default=0.5)
     ap.add_argument("--level-db", default="-23,5", help="mean,sd of the word's loudest-0.5 s RMS, dBFS")
     ap.add_argument("--quiet", default="0,-45,-30", help="P,LO,HI: with p P the word level is uniform in [LO, HI] dBFS")
+    ap.add_argument("--tail-ms", default="0,0", help="train mode: LO,HI ms of silence appended to each clip "
+                    "before the chain (for clips cut with no tail); 0,0 = off, no extra random draw")
     ap.add_argument("--report-levels", action="store_true", help="train mode: save post-front-end word levels")
     ap.add_argument("--long-level-db", type=float, default=-24.0, help="long mode: p90 80 ms RMS, dBFS")
     ap.add_argument("--floor-db", default="-62,-48")
@@ -212,7 +216,7 @@ def main():
            "p_rir": a.p_rir, "level": tuple(float(v) for v in a.level_db.split(",")),
            "quiet": tuple(float(v) for v in a.quiet.split(",")),
            "floor": tuple(float(v) for v in a.floor_db.split(",")), "frontend": a.frontend,
-           "long_level": a.long_level_db}
+           "long_level": a.long_level_db, "tail": tuple(float(v) for v in a.tail_ms.split(","))}
     import multiprocessing as mp
     import torch  # noqa: F401  CUDA libraries for onnxruntime-gpu
     from fast_eval import StreamFeatures, server_exact_tail
@@ -267,6 +271,8 @@ def main():
             print("post-front-end word loudest-0.5 s RMS dBFS:", q[:, 1].tolist())
         with open(a.out + ".files.txt", "w") as fo:
             fo.write("\n".join(os.path.basename(x) for x in files) + "\n")
+        with open(a.out + ".paths.txt", "w") as fo:  # row -> clip with the path under --clips-dir (K-115)
+            fo.write("\n".join(os.path.relpath(x, a.clips_dir) for x in files) + "\n")
         print(f"{a.out}: {feats.shape}")
         return
 
