@@ -34,7 +34,7 @@
 - name: gVisor | Install runsc
   apt:
     name: runsc
-    state: present
+    state: latest
     update_cache: true
 
 - name: gVisor | Ensure etc containerd config directory exists
