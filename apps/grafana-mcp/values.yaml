@@ -175,9 +175,13 @@ grafana-mcp:
     timeoutSeconds: 3
     failureThreshold: 3
 
+  # Use tcpSocket instead of httpGet: the upstream chart defaults include a tcpSocket
+  # handler, and Helm deep-merges it with any httpGet we define, producing an invalid
+  # probe with 2 handler types (rejected by K8s). A tcpSocket probe on port 8081 is
+  # functionally equivalent for our case — the side listener always responds if the
+  # process is alive.
   readinessProbe:
-    httpGet:
-      path: /healthz
+    tcpSocket:
       port: 8081
     initialDelaySeconds: 5
     periodSeconds: 10
