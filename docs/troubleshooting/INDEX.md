@@ -16,7 +16,7 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 - [Ansible & Infrastructure](#ansible--infrastructure) (2 entries)
 - [LLM Infrastructure](#llm-infrastructure) (4 entries)
 - [Desktop & Home](#desktop--home) (18 entries)
-- [Applications](#applications) (17 entries)
+- [Applications](#applications) (18 entries)
 
 ---
 
@@ -590,6 +590,13 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   `docs/troubleshooting/home-assistant-api-hacs-deploy.md`
 
 ## Applications
+
+- Forgejo 17.0.4 bumped `ini.v1` to v1.68.0, whose writer preserves surrounded quotes
+  (backtick-wraps them) instead of letting the reader strip them. Literal quotes inside
+  `additionalConfigSources` block scalars (`USER="{{ .username }}"`) then reach Postgres as
+  `"gitea"` → `password authentication failed for user ""gitea""`, init CrashLoop, git SSH
+  down. Remove the quotes; YAML-level quotes around template expressions are unaffected.
+  See `docs/troubleshooting/forgejo-ini-quote-preservation.md`
 
 - Apps with Supabase dependencies (auth schema, GoTrue, PostgREST) can use Zalando Postgres +
   init container for bootstrap SQL. Don't deploy separate Supabase Postgres container unless
