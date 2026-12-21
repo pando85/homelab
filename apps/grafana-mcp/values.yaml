@@ -175,18 +175,12 @@ grafana-mcp:
     timeoutSeconds: 3
     failureThreshold: 3
 
-  # Use tcpSocket instead of httpGet: the upstream chart defaults include a tcpSocket
-  # handler, and Helm deep-merges it with any httpGet we define, producing an invalid
-  # probe with 2 handler types (rejected by K8s). A tcpSocket probe on port 8081 is
-  # functionally equivalent for our case — the side listener always responds if the
-  # process is alive.
-  readinessProbe:
-    tcpSocket:
-      port: 8081
-    initialDelaySeconds: 5
-    periodSeconds: 10
-    timeoutSeconds: 3
-    failureThreshold: 3
+  # Readiness probe: use the upstream chart default (tcpSocket on mcp-http port 8000).
+  # Do NOT define readinessProbe here — Helm deep-merges with the upstream default,
+  # and adding an httpGet handler alongside the upstream tcpSocket produces an invalid
+  # probe with 2 handler types (rejected by K8s). The default tcpSocket probe is
+  # correct: it verifies the MCP listener is up without sending a Host header (which
+  # would be rejected by --allowed-hosts validation).
 
   # The backend's /metrics endpoint is unverified: the pod image ships no HTTP client
   # (no curl, wget, or shell), so it cannot be probed from inside the pod, and a
