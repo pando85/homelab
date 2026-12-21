@@ -93,7 +93,7 @@ DROP_COLS = ["idx", "voice", "kind", "target", "reason", "asr_text", "align_scor
 
 # ---------------------------------------------------------------- texts
 
-POS_VARIANTS = {"oye Kivi": 5, "oye, Kivi": 2, "¡oye Kivi!": 1, "oiga Kivi": 1, "eh, oye Kivi": 1}
+POS_VARIANTS = {"oye Kivi": 5, "oye, Kivi": 2, "¡oye Kivi!": 1, "eh, oye Kivi": 1}  # no "oiga Kivi" (owner 2026-12-21)
 CARRIER_TAILS = ["una cosa.", "escucha.", "¿estás ahí?", "un momento.", "por favor.", "dime una cosa.", "atiende."]
 KIVI_SPELLINGS = ("kivi", "quivi", "kibi")  # normalised (kiví -> kivi)
 WAKE_WORDS = ("oye", "oiga")
@@ -138,7 +138,7 @@ def asr_check(kind, target, asr):
     if kind in ("pos", "ctx_pos"):
         if kiwi_misread(asr):
             return False, "asr_kiwi"
-        if not any(x in WAKE_WORDS for x in w):
+        if "oye" not in w:  # positives must be heard as "oye"; "oiga" is not the wake word (owner 2026-12-21)
             return False, "asr_no_oye"
         if not has_kivi(w):
             return False, "asr_no_kivi"
@@ -195,7 +195,7 @@ def plan_item(cfg, commands, speakers, set_name, kind, i, seed, engine_kind=None
         it.update(variant=c, target=c, text=f"{c}, {rng.choice(CARRIER_TAILS)}", subtype="carrier")
     elif kind == "ctx_pos":
         pre = weighted(rng, cfg["prefixes"]) if rng.random() < PREFIX_SHARE else ""
-        v = rng.choice(["oye Kivi", "oye Kivi", "oye Kivi", "oiga Kivi"])
+        v = "oye Kivi"  # "oiga Kivi" removed (owner 2026-12-21)
         cmd = rng.choice(commands)
         head = f"{pre}, {v}" if pre else v
         it.update(variant=v, prefix=pre, command=cmd, target=v, text=f"{head[0].upper()}{head[1:]}, {cmd}.",

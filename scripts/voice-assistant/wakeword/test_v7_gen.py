@@ -118,7 +118,7 @@ def test_asr_check_positives():
     ok = lambda t: g.asr_check("pos", "oye Kivi", t)  # noqa: E731
     assert ok("¡Oye, Kivi!") == (True, "")
     assert ok("oye quivi") == (True, "")
-    assert ok("Oiga, Kiví.") == (True, "")
+    assert ok("Oiga, Kiví.") == (False, "asr_no_oye")  # "oiga" is not the wake word (owner 2026-12-21)
     assert ok("Oye, kiwi.") == (False, "asr_kiwi")
     assert ok("Oye.") == (False, "asr_no_kivi")
     assert ok("Kivi") == (False, "asr_no_oye")
@@ -599,3 +599,10 @@ def test_e1_verdict_rule():
     assert core == "NEW"                                   # a tie goes to NEW
     core, _, _, why = e1.verdict({"OLD": old, "NEW": {2: 34.0, 3: 34, 4: 34}, "MIX": {2: 20, 3: 20, 4: 20}})
     assert core == "OLD" and "does not change" in why
+
+
+def test_no_oiga_positive():
+    import v7_gen as g
+    assert "oiga Kivi" not in g.POS_VARIANTS
+    assert g.asr_check("pos", "oye Kivi", "Oiga, Kivi, una cosa.") == (False, "asr_no_oye")
+    assert g.asr_check("pos", "oye Kivi", "Oye, Kivi, una cosa.") == (True, "")

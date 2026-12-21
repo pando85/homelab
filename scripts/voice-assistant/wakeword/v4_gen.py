@@ -5,7 +5,7 @@ Builds on gen_clips.py (voice loading, trimming, resampling); the data plan is v
 Nothing is played. Clips are 16 kHz mono 16-bit WAV in <out>/<set>/ with <out>/<set>.manifest.csv.
 
 Sets (train voices: *_train, *_test; held-out voices: eval_*):
-- positive_train / positive_test / eval_pos: "oye" (yeismo variants, or "oiga") + joiner (space, comma,
+- positive_train / positive_test / eval_pos: "oye" (yeismo variants; "oiga" clips deleted 2026-12-21) + joiner (space, comma,
   run together, or two renderings with a 80-450 ms gap) + "kivi" (v1-v3 variants) + ending.
 - negative_train / negative_test / eval_near: near-phrases (`KIVI` = "kivi" alone with the positives'
   variants) and short sentences; eval_near cycles all phrases equally for per-phrase reporting.
