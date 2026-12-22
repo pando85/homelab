@@ -233,7 +233,7 @@ app-template:
           image:
             # No renovate hint: Renovate cannot read the private registry; one tag per release.
             repository: git.grigri.cloud/agil/kivi-models
-            tag: v6-p5-oye-kivi-2026-12-15@sha256:bc568948599e8ae135b6b0fec23a93ef994f087928eec30bfb3a7505d83eb68d
+            tag: v7-oye-kivi-2026-12-22@sha256:9297b914f209a170e51a81d6a1a0227d1500fbb30b976c7015765e5d0a4adc73
           command:
             - sh
             - -ec
