@@ -83,8 +83,10 @@ HEADS = {"v5": "releases/v5-oye-kivi-2026-11-08/model/oye_kivi_next_uncalibrated
          "v6.3": "releases/v6-p3-oye-kivi-2026-11-13/model/oye_kivi_ctx3_uncalibrated.onnx",
          # live 2026-11-16T16:30:33Z to 2026-12-15T11:37:14Z (arm s2 of v6.4, oye_kivi_ctx4, raw threshold 0.983)
          "v6.4": "releases/v6-p4-oye-kivi-2026-11-16/model/oye_kivi_ctx4_uncalibrated.onnx",
-         # the live model since 2026-12-15T11:37:14Z (final A4 of v6.5, oye_kivi_ctx5, raw threshold 0.9895)
-         "v6.5": "releases/v6-p5-oye-kivi-2026-12-15/model/oye_kivi_ctx5_uncalibrated.onnx"}
+         # live 2026-12-15T11:37:14Z to 2026-12-22T09:20:47Z (final A4 of v6.5, oye_kivi_ctx5, raw threshold 0.9895)
+         "v6.5": "releases/v6-p5-oye-kivi-2026-12-15/model/oye_kivi_ctx5_uncalibrated.onnx",
+         # the live model since 2026-12-22T09:20:47Z (H12 of v7.0, oye_kivi_ctx6, raw threshold 0.985)
+         "v7.0": "releases/v7-oye-kivi-2026-12-22/model/oye_kivi_ctx6_uncalibrated.onnx"}
 OLD_HEAD = "v5"                  # the head of the old generation: it does not count for the P3 order
 BANDS = (0.9, 0.7, 0.5)          # lower edges of the confusion bands 0, 1, 2 (band 3: below 0.5)
 INDEXES = ("v6/room_emb/index.json", "labelq/room_emb/index.json")

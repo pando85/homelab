@@ -78,6 +78,9 @@ V65_SEEN = {"<=11-08": "T", "TEST": "T",
             **{f"{m}-{d:02d}": "T" for m, first, last in (("11", 10, 30), ("12", 2, 12))
                for d in range(first, last + 1, 2)},
             "11-20": "T+S", "11-24": "T+S"}
+# v7.0: trained on every collected day to 12-19, no selection days; the first unseen day is 12-20
+# ("TEST" is one mark for every odd day, so odd days after 12-19 also show as seen here: read them by day)
+V70_SEEN = {**V65_SEEN, "11-20": "T", "11-24": "T", "12-14": "T", "12-16": "T", "12-18": "T"}
 # name: (file stem under $KIVI_HOME without .tflite / .onnx, raw threshold, in-sample days {day group: mark})
 BASE_MODELS = {
     "v5": ("releases/v5-oye-kivi-2026-11-08/model/oye_kivi_next_uncalibrated", 0.9754, {"<=11-08": "T"}),
@@ -91,6 +94,8 @@ BASE_MODELS = {
     "v6.4": ("releases/v6-p4-oye-kivi-2026-11-16/model/oye_kivi_ctx4_uncalibrated", 0.983, V64_SEEN),
     # v6.5 = final A4 of v6.5, released and live from 2026-12-15T11:37:14Z by owner override (K-415; plan 2026-12-15)
     "v6.5": ("releases/v6-p5-oye-kivi-2026-12-15/model/oye_kivi_ctx5_uncalibrated", 0.9895, V65_SEEN),
+    # v7.0 = H12 (recipe H, K-313), live from 2026-12-22T09:20:47Z (kivi-models plan 2026-12-22)
+    "v7.0": ("releases/v7-oye-kivi-2026-12-22/model/oye_kivi_ctx6_uncalibrated", 0.985, V70_SEEN),
 }
 
 

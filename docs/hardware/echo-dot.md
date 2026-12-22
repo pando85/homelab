@@ -90,6 +90,10 @@ it signs updates and opens adb over Wi-Fi. Two update paths (upstream README):
 - **From the PC**: upstream `scripts/ota-push.sh <echo-ip>` (TCP 28929), signed with the key.
   `scripts/adb-wifi.sh <echo-ip>` uses the same key to open adb for 30 minutes.
 
+**Installed: stable 2026.12.08.160405** (owner, 2026-12-22; before: 2026.11.19.221549). The old version asked for a failed wake
+word run again with no pause; on 2026-12-22 that took down `openwakeword` and Home Assistant. Since upstream PR #195 it
+waits 1 s, doubling to 30 s. Keep it at this version or newer.
+
 A failed update falls back to the last working copy (A/B self-test). The port firewalls the
 Amazon cloud on the device itself: stock Amazon programs reach only the local network.
 

@@ -94,6 +94,7 @@ MODEL_SPECS = {
     "oye_kivi_ctx3": ("releases/v6-p3-oye-kivi-2026-11-13/model/oye_kivi_ctx3_uncalibrated.tflite", 0.945),
     "oye_kivi_ctx4": ("releases/v6-p4-oye-kivi-2026-11-16/model/oye_kivi_ctx4_uncalibrated.tflite", 0.983),
     "oye_kivi_ctx5": ("releases/v6-p5-oye-kivi-2026-12-15/model/oye_kivi_ctx5_uncalibrated.tflite", 0.9895),
+    "oye_kivi_ctx6": ("releases/v7-oye-kivi-2026-12-22/model/oye_kivi_ctx6_uncalibrated.tflite", 0.985),
 }
 
 

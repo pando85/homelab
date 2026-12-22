@@ -93,6 +93,7 @@ def test_p3_order_v5_only_last_and_band_edges():
     assert "v6.3" in Q.HEADS and Q.HEADS["v6.3"].endswith("oye_kivi_ctx3_uncalibrated.onnx")
     assert Q.HEADS["v6.4"].endswith("oye_kivi_ctx4_uncalibrated.onnx")
     assert Q.HEADS["v6.5"].endswith("oye_kivi_ctx5_uncalibrated.onnx")
+    assert Q.HEADS["v7.0"].endswith("oye_kivi_ctx6_uncalibrated.onnx")
 
 
 def _piece(tmp_path, dev, start_iso, seconds, name, amp=300):

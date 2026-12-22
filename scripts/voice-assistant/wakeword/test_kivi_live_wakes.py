@@ -149,6 +149,10 @@ def test_eras():
         assert L.model_of(dev, t("2026-12-15T11:37:13Z")) == "oye_kivi_ctx4"
         assert L.model_of(dev, t("2026-12-15T11:37:14Z")) == "oye_kivi_ctx5"     # v6.5, owner override
         assert L.model_of(dev, t("2026-12-20T00:00:00Z")) == "oye_kivi_ctx5"
+        assert L.model_of(dev, t("2026-12-22T07:25:00Z")) == "oye_kivi_ctx6"     # v7.0, first promote (outage)
+        assert L.model_of(dev, t("2026-12-22T07:28:25Z")) == "oye_kivi_ctx5"
+        assert L.model_of(dev, t("2026-12-22T09:20:46Z")) == "oye_kivi_ctx5"
+        assert L.model_of(dev, t("2026-12-22T09:20:47Z")) == "oye_kivi_ctx6"     # v7.0
 
 
 def test_fix_models_changes_only_the_model_column(tmp_path):
