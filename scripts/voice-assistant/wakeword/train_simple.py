@@ -37,7 +37,7 @@ def main():
     ap.add_argument("--pos-suffix", default="_simple")
     ap.add_argument("--neg-suffix", default="_simple")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--acav", help="ACAV100M windows (default data/acav/acav_part.npy; a smaller random "
+    ap.add_argument("--acav", help="ACAV100M windows (default data/acav/acav_sub400k.npy, a random "
                                     "subset keeps it in the page cache on a busy machine)")
     ap.add_argument("--mls", help="Spanish speech negative windows (default data/feat_mls_es.npy)")
     ap.add_argument("--extra-neg", action="append", default=[],
@@ -64,7 +64,7 @@ def main():
     k = os.path.join(W, "train_out", "kivi")
     P = np.load(a.pos_train or os.path.join(k, f"positive_features_train{a.pos_suffix}.npy"), mmap_mode="r")
     N = np.load(a.neg_train or os.path.join(k, f"negative_features_train{a.neg_suffix}.npy"), mmap_mode="r")
-    A = np.load(a.acav or os.path.join(W, "data", "acav", "acav_part.npy"), mmap_mode="r")
+    A = np.load(a.acav or os.path.join(W, "data", "acav", "acav_sub400k.npy"), mmap_mode="r")
     M = np.load(a.mls or os.path.join(W, "data", "feat_mls_es.npy"), mmap_mode="r")
     Pt = torch.tensor(np.load(a.pos_test or os.path.join(k, f"positive_features_test{a.pos_suffix}.npy"))
                       .astype(np.float32), device=dev)
