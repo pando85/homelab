@@ -559,11 +559,9 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   `hass_*` history older than 10 days is only in `prometheus-long-term`. See
   `docs/troubleshooting/home-assistant-dashboards.md`
 
-- Omnibattery `backup_mode` with the grid present means the battery's backup-port load is above
-  `number.venus_backup_offgrid_threshold`: Omnibattery excludes the battery from PD control and skips all
-  power writes, so the last command keeps running even with the allow switches off (2026-11-11: ~8 h of
-  charging, then discharging, at the 50 W setting). The threshold is a configuration knob and must stay
-  above the servers' load: **500 W, never 50 W** (upstream ffunes/Omnibattery#660, by design). See
+- Omnibattery v1.6 and earlier: `backup_mode` with the grid present means the backup-port load is above
+  `number.venus_backup_offgrid_threshold`; the battery then ignores the allow switches and keeps its last
+  power command (2026-11-11). v2 removed the threshold and this exclusion. See
   `docs/troubleshooting/home-assistant-omnibattery.md`
 
 - Any `apps/home-assistant/config/**` or pod-spec change restarts HA, and the `scheduler` integration

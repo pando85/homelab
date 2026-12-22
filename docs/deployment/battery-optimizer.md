@@ -382,9 +382,8 @@ both need HA, so the battery's AC plug (Athom Smart Plug V2 "Battery",
   relay stays off through it.
 
 It also trips on a Wi-Fi loss of 5 minutes. When the AC comes back the inverter goes back to Bypass,
-and the optimizer holds safe idle while Omnibattery is not `balanced`. With the backup threshold at 500 W,
-a servers-only outage does not show as `backup_mode`; this is not yet verified (see the threshold section
-below).
+and the optimizer holds safe idle while Omnibattery is not `balanced`. A servers-only
+outage does not show as `backup_mode`; this is not yet verified (see the backup port section below).
 
 **Flashing.** Pushing changes only the ConfigMap that the ESPHome dashboard reads (Reloader restarts the
 `esphome` pod); the plug keeps its old firmware until it is flashed over OTA. Either use the dashboard at
@@ -422,8 +421,8 @@ commissioning test passed with the TV (max ping gap 0.22 s).
 
 Preconditions:
 
-- SOC above 30 %, battery in Bypass, Omnibattery `balanced`, backup-port load (the servers, about 240 W) with the 500 W backup threshold,
-  so the status must be `balanced` in Bypass.
+- SOC above 30 %, battery in Bypass, Omnibattery `balanced`, the servers (about 240 W) on the backup port;
+  the status must be `balanced` in Bypass.
 - Kill switch `input_boolean.battery_optimizer_live` **off** (both direction switches off), so the
   optimizer does not chase the battery while it is islanded. Note the time; turn it back on at the end.
 - A second way to reach the plug if HA misbehaves: the relay button, and the ESPHome logs from a
@@ -503,8 +502,7 @@ Preconditions (owner):
 - Omnibattery: competing strategies off
   ([configuration](#device-facts-and-omnibattery-configuration)); the PD controller stays on `balanced`
   (`number.omnibattery_pd_controller_max_power_change` 800 W; an earlier version of this page asked
-  for 2000 W, but the PD log shows 800 W since 2026-11-03 and it never bound). The backup threshold stays at 500 W
-  ([why](../troubleshooting/home-assistant-omnibattery.md#backup-port-threshold-500-w)).
+  for 2000 W, but the PD log shows 800 W since 2026-11-03 and it never bound).
 - At the time (2026-11-03) the system caps were 1000 W charge / 800 W discharge until go-live (steps 1-2
   of the live phase), so in `dry_run` the charge clamping reflected the 1000 W cap minus the house
   load. Current values: 2500 W / 2500 W since go-live, see [Entities](#entities).
@@ -591,15 +589,12 @@ scrape showing both high import and charging, so brief spikes or a cutoff betwee
 | `BatteryOptimizerChargeClamped` | `battery_optimizer_actuator_clamped_watts > 1000` for 30 m (sized for the 2500 W caps). **Unconfirmed metric name** from the unreleased optimizer change; check it against the released `/metrics` |
 | `BatteryMarginCanBeLowered` | a suggestion, never an action: 7 days at the current `actuation.discharge_margin_w`, at most 7 Wh exported, the lowest 0.1% of discharge-time grid samples at 25 W or more of import and over 50000 samples (needs the optimizer release that adds `actuator_discharge_grid_watts`; silent before it). `severity: warning` so it reaches Telegram. Lower the margin by 25 W in `files/service-overrides.yaml` by hand; the 7-day clock restarts. Plan: `docs/planning/discharge-margin-tuning.md` in the app repo. Its own export criterion (7 Wh/week) is unchanged, so it cannot fire while load-following exports at the 2026-11-18 levels; the margin is already 50 W by owner decision |
 
-### Omnibattery backup-port threshold (500 W)
+### Omnibattery backup port
 
-`number.venus_backup_offgrid_threshold` stays at **500 W**, above the servers' ~220 to 280 W on the backup
-port. It is a configuration knob, not a bug workaround: `backup_mode` is designed for whole-house backup,
-and the upstream maintainer's answer for a small permanent backup load is to set the threshold above it
-(ffunes/Omnibattery#660). Setting it to 50 W on 2026-11-11 latched `backup_mode` after a grid charge and
-the last power command ran for about 13 h. Never set it back to 50 W. Details, the incident and the
-diagnosis: [`home-assistant-omnibattery.md`](../troubleshooting/home-assistant-omnibattery.md#backup-port-threshold-500-w).
-The supervised grid-loss test under this setting is still open.
+Omnibattery v2 removed `number.venus_backup_offgrid_threshold`: the servers on the backup port no longer
+affect automatic control. On v1.6 and earlier it had to stay at 500 W; the 2026-11-11 incident and the
+diagnosis are in [`home-assistant-omnibattery.md`](../troubleshooting/home-assistant-omnibattery.md#backup-port).
+The supervised grid-loss test is still open.
 
 ## Live climate control
 
@@ -764,7 +759,7 @@ without `initial:` starts at its minimum (18 degC, lower than every comfort valu
 
 ## Battery settings: where they are and how to read them
 
-The battery is a Marstek Venus E V3 driven by Omnibattery (v1.6.0 at the time of writing, since 2026-11-10). Settings sit in
+The battery is a Marstek Venus E V3 driven by Omnibattery (v2.0.1, installed 2026-12-22). Settings sit in
 three places: the device (Marstek app), Omnibattery's own entities in Home Assistant, and the optimizer's
 `files/service-overrides.yaml` or the image's base `service.yaml`. All reads below are read-only.
 
@@ -778,7 +773,7 @@ three places: the device (Marstek app), Omnibattery's own entities in Home Assis
 | `number.omnibattery_system_max_discharge_power` | varies per slot | **Rewritten by the optimizer every slot**: the per-slot discharge cap (`actuation.entities.max_discharge_power`; 0 = unlimited) |
 | `number.omnibattery_pd_target_grid_power` | varies per slot | **Written by the optimizer**: the grid-import target |
 | `switch.omnibattery_system_power_limits` | on | **Written by the optimizer** |
-| `number.omnibattery_max_contracted_power` | 5000 W | The owner |
+| `number.omnibattery_max_contracted_power` ("Maximum Grid Import" since v2) | 5000 W | The owner |
 
 Owned by the owner and read-only for the optimizer:
 

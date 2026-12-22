@@ -27,9 +27,9 @@
     summary: battery-optimizer has held the battery in safe idle for 30 minutes
     description: |
       The actuator owns the Omnibattery controls but its guard has refused the plan for 30 minutes.
-      Check battery_optimizer_actuator_guard_reason == 1 (or `/status`). integration_unhealthy with
-      Omnibattery in backup_mode while the grid is present means the backup-port load exceeds
-      number.venus_backup_offgrid_threshold (it must stay above the servers' load, 500 W); see
+      Check battery_optimizer_actuator_guard_reason == 1 (or `/status`). integration_unhealthy means
+      sensor.omnibattery_integration_status is not balanced, charging or discharging (manual mode or
+      an Omnibattery feature that competes with the optimizer); see
       docs/troubleshooting/home-assistant-omnibattery.md.
 - alert: BatteryOptimizerImportOverCap
   # Alert on measured import above the 5 kW contract, independently of the 4700 W charge cutoff.

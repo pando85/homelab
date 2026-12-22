@@ -1,27 +1,32 @@
 # Home Assistant: Omnibattery and the house battery
 
 The house battery (Marstek Venus E V3, `venus` in Home Assistant) is driven by the Omnibattery
-integration (HACS, v1.6.0 since 2026-11-10, Modbus TCP). battery-optimizer controls it through
+integration (HACS, v2.0.1 installed 2026-12-22, Modbus TCP). battery-optimizer controls it through
 Omnibattery's entities in `live` mode; deployment, rollout and rollback are in
 [`docs/deployment/battery-optimizer.md`](../deployment/battery-optimizer.md#live-battery-control).
 
 ## Version and upgrade
 
-Installed: **v1.6.0** (stable) since 2026-11-10, upgraded by the owner through HACS from the v1.5.1b1 beta
-(installed 2026-11-04), from <https://github.com/ffunes/omnibattery>. v1.6.0 contains:
+Installed: **v2.0.1** (stable), by the owner through HACS on 2026-12-22 over v1.6, from
+<https://github.com/ffunes/omnibattery>. It runs since the Home
+Assistant restart of about 10:19 that day, which migrated the config entry (version 16 to 22). v1.6 cannot
+load the migrated entry, so going back needs a `home-assistant-config` PVC snapshot from before that restart.
 
-- The #723 fix for the backup latch. It did not remove the need for the 500 W backup threshold, see
-  [Backup-port threshold (500 W)](#backup-port-threshold-500-w).
-- The grid-target bound by the contracted power (max 5000 W) of #597/#598 (identical code to the beta
-  installed for upstream issue #598, where v1.5.0 capped the PD grid target at 2500 W, so charging was at
-  most 2500 W minus the house load).
+What v2 changes here:
 
-Stay on stable releases. The upstream 1.6.1 betas are not installed. The optimizer's contracts with
-Omnibattery (entity ids, bounds, the weekly full-charge switch and day select, `integration_status`
-values) were re-verified against the v1.6.0 source on 2026-11-11 with no change needed in the optimizer;
-re-verify them on every upgrade, stable or beta (the checklist is in the optimizer repo,
-`docs/planning/periodic-full-charge.md`, section 2). Also check that the target bound by the contracted
-power is still in the new release, and that the backup threshold is still 500 W after the upgrade.
+- `number.venus_backup_offgrid_threshold` is removed, see [Backup port](#backup-port).
+- `number.omnibattery_max_contracted_power` (5000 W) is now "Maximum Grid Import", always on: grid charging
+  stays under it, and above it the battery discharges unless its Allow Discharge switch is off.
+- The weekly full charge skips a battery that was at 100 % in the last 3 days.
+- Notification titles changed and Peak Shaving Limit, Discharge Reserve and the kWh safety margin are gone.
+  Nothing here used them.
+
+Stay on stable releases. The optimizer's contracts with Omnibattery (entity ids, bounds, the weekly
+full-charge switch and day select, `integration_status` values) were re-verified against the v2.0.1 source on
+2026-12-22; re-verify them on every upgrade (the checklist is in the optimizer repo,
+`docs/planning/periodic-full-charge.md`, section 2). Also check that the PD grid target is still bounded by
+the contracted power (max 5000 W): v1.5.0 capped it at 2500 W, so charging was at most 2500 W minus the
+house load (upstream #598).
 
 ## Modbus access
 
@@ -31,7 +36,12 @@ read-only Modbus probes while Omnibattery is connected.
 When Modbus fails, Omnibattery keeps the last SOC and AC values; the only visible change is
 `sensor.omnibattery_non_responsive_batteries` going from `None` to `venus`.
 
-## Backup-port threshold (500 W)
+## Backup port
+
+Since v2 a load on the backup port never takes the battery out of automatic control, and there is no
+threshold to set. The rest of this section applies to v1.6 and earlier (kept for a rollback).
+
+### Backup-port threshold (500 W), v1.6 and earlier
 
 `number.venus_backup_offgrid_threshold` is **500 W**, permanently. It is a configuration knob, not a
 workaround for a bug. Never set it back to 50 W (the default). The servers on the backup port draw about
