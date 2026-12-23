@@ -7,6 +7,19 @@ loki:
     runAsUser: 10001
     fsGroupChangePolicy: "OnRootMismatch"
 
+  # Ruler: LogQL alert rules from ConfigMaps labelled loki_rule (the loki-sc-rules sidecar writes them to
+  # /rules/fake, "fake" being the tenant with auth_enabled: false), sent to the Prometheus Alertmanager.
+  rulerConfig:
+    storage:
+      type: local
+      local:
+        directory: /rules
+    rule_path: /var/loki/rules-temp
+    wal:
+      dir: /var/loki/ruler-wal
+    alertmanager_url: http://_http-web._tcp.alertmanager-operated.monitoring.svc.cluster.local
+    enable_alertmanager_discovery: true
+    enable_alertmanager_v2: true
   limits_config:
     max_query_lookback: 180d
     retention_period: 180d
@@ -76,3 +89,11 @@ chunksCache:
 
 gateway:
   enabled: false
+
+sidecar:
+  rules:
+    folder: /rules/fake
+    # Rules live with the workload that owns them
+    searchNamespace: calypso
+    # ConfigMaps only: the chart would otherwise let Loki read Secrets there too
+    resource: configmap
