@@ -9,6 +9,51 @@ config:
       enableBackend: true
       # EnvoyExtensionPolicy Lua (readest, radarr, navidrome)
       enableLua: true
+    # Global rate limiting (BackendTrafficPolicy rateLimit.global): the controller then runs the
+    # envoy-ratelimit Deployment in this namespace, backed by the Redis in
+    # resources/envoy-ratelimit-redis.yaml through Sentinel: `<master name>,<sentinel address>`, the
+    # format of the rate limit service for REDIS_TYPE SENTINEL (set on the container below).
+    rateLimit:
+      backend:
+        type: Redis
+        redis:
+          url: mymaster,envoy-ratelimit-redis-s-hl.envoy-gateway.svc.cluster.local:26379
+    provider:
+      type: Kubernetes
+      kubernetes:
+        # Merged by the chart with its own rateLimitDeployment (image)
+        rateLimitDeployment:
+          replicas: 2
+          container:
+            # The controller sets only REDIS_SOCKET_TYPE and REDIS_URL; Sentinel mode and the data-node
+            # password come from here (Sentinel itself is passwordless).
+            env:
+              - name: REDIS_TYPE
+                value: SENTINEL
+              # A rejected request does not consume the other counters checked with it
+              - name: STOP_CACHE_KEY_INCREMENT_WHEN_OVERLIMIT
+                value: "true"
+              - name: REDIS_AUTH
+                valueFrom:
+                  secretKeyRef:
+                    name: envoy-ratelimit-redis-secret
+                    key: password
+            resources:
+              requests:
+                cpu: 20m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+          pod:
+            affinity:
+              podAntiAffinity:
+                preferredDuringSchedulingIgnoredDuringExecution:
+                  - weight: 100
+                    podAffinityTerm:
+                      labelSelector:
+                        matchLabels:
+                          app.kubernetes.io/name: envoy-ratelimit
+                      topologyKey: kubernetes.io/hostname
 
 # Zone topology injector webhook is not needed on this cluster
 topologyInjector:

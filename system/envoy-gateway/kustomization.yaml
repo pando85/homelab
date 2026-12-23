@@ -13,6 +13,7 @@ resources:
   - resources/policies.yaml
   - resources/monitoring.yaml
   - resources/prometheus-rules.yaml
+  - resources/envoy-ratelimit-redis.yaml
 
 helmCharts:
   # CRDs (Gateway API experimental channel + Envoy Gateway). Keep the version

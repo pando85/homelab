@@ -1,0 +1,178 @@
+# Counter store for the envoy-ratelimit service (global rate limiting), managed by the redis operator:
+# 2 Redis nodes on different hosts and 3 Sentinels; the service connects through Sentinel (`mymaster`).
+# - No persistence: the counters are disposable.
+# - The data-node password is generated once in the cluster (ESO Password generator, refreshInterval 0),
+#   nothing lives in Vault or git.
+# - Sentinel is passwordless; the NetworkPolicy keeps every port to the rate limit service, the pods
+#   themselves, the operator and Prometheus.
+---
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: envoy-ratelimit-redis
+spec:
+  length: 48
+  digits: 8
+  symbols: 0
+  noUpper: false
+  allowRepeat: true
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: envoy-ratelimit-redis-secret
+spec:
+  refreshInterval: "0"
+  target:
+    name: envoy-ratelimit-redis-secret
+    creationPolicy: Owner
+    template:
+      data:
+        password: "{{ .password }}"
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: envoy-ratelimit-redis
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: envoy-ratelimit-redis-external-config
+data:
+  redis-additional.conf: |
+    tcp-keepalive 60
+---
+apiVersion: redis.redis.opstreelabs.in/v1beta2
+kind: RedisReplication
+metadata:
+  name: envoy-ratelimit-redis
+  annotations:
+    redis.opstreelabs.in/recreate-statefulset: "true"
+    redis.opstreelabs.in/recreate-statefulset-strategy: orphan
+  labels:
+    app.kubernetes.io/name: envoy-ratelimit-redis
+    app.kubernetes.io/component: redis
+spec:
+  clusterSize: 2
+  sentinel:
+    size: 3
+    downAfterMilliseconds: "30000"
+    failoverTimeout: "180000"
+    image: quay.io/opstree/redis-sentinel:v8.2.2
+    imagePullPolicy: IfNotPresent
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  app: envoy-ratelimit-redis-s
+                  redis_setup_type: sentinel
+              topologyKey: kubernetes.io/hostname
+    resources:
+      requests:
+        cpu: 10m
+        memory: 16Mi
+      limits:
+        cpu: 101m
+        memory: 128Mi
+  redisConfig:
+    additionalRedisConfig: envoy-ratelimit-redis-external-config
+  podSecurityContext:
+    runAsUser: 1000
+    fsGroup: 1000
+  pdb:
+    enabled: true
+    minAvailable: 1
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values:
+                  - envoy-ratelimit-redis # operator labels replication pods with the resource name (no suffix)
+          topologyKey: "kubernetes.io/hostname"
+  kubernetesConfig:
+    image: quay.io/opstree/redis:v8.2.2
+    imagePullPolicy: IfNotPresent
+    redisSecret:
+      name: envoy-ratelimit-redis-secret
+      key: password
+    resources:
+      requests:
+        cpu: 10m
+        memory: 16Mi
+      limits:
+        memory: 128Mi
+  redisExporter:
+    enabled: true
+    image: oliver006/redis_exporter:v1.77.0
+    env:
+      - name: REDIS_EXPORTER_INCL_SYSTEM_METRICS
+        value: "true"
+    resources:
+      requests:
+        cpu: 10m
+        memory: 10Mi
+      limits:
+        cpu: 500m
+        memory: 200Mi
+---
+# ServiceMonitor for both Redis Replication and Sentinel services
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: envoy-ratelimit-redis
+  labels:
+    release: monitoring
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: envoy-ratelimit-redis
+      app.kubernetes.io/component: redis
+  endpoints:
+    - port: redis-exporter
+      interval: 15s
+      scrapeTimeout: 10s
+---
+# Data (6379) and Sentinel (26379) ports: the rate limit service, the Redis and Sentinel pods of this
+# setup (replication, Sentinel monitoring and gossip) and the operator, which configures replication
+# and Sentinel. The exporter (9121) only to Prometheus.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: envoy-ratelimit-redis
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: envoy-ratelimit-redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy-ratelimit
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy-ratelimit-redis
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: redis-operator
+      ports:
+        - port: 6379
+          protocol: TCP
+        - port: 26379
+          protocol: TCP
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: 9121
+          protocol: TCP
