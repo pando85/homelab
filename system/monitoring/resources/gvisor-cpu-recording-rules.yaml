@@ -1,0 +1,49 @@
+# Per-pod CPU usage and CFS throttling that INCLUDE gVisor (runsc) sandboxes.
+#
+# CPU twin of gvisor-memory-recording-rules.yaml. The selector rationale is
+# identical - read that file's header for the full essay on why `container=""`,
+# `id!~".*cri-containerd.*"`, and `max by` (never `sum by`). Summary:
+#   - gVisor pods are invisible to standard rules that filter `image!=""` or
+#     `container!=""`; cAdvisor exports only pod-level cgroups (container="")
+#     plus a pause/sandbox child (id contains cri-containerd);
+#   - `max by` collapses the stale duplicates left by pod churn instead of
+#     inventing phantom values;
+#   - labels are minimal (node, namespace, pod) for per-pod attribution.
+#
+# Two rules in this file:
+#   1. CPU usage (seconds of CPU time per second, i.e. cores consumed).
+#   2. CFS throttling ratio (throttled periods / total periods) - valuable on
+#      the shared-vCPU CPX nodes where runner pods compete for CPU slices.
+#      Both container_cpu_cfs_throttled_periods_total and container_cpu_cfs_periods_total
+#      are exported at the pod cgroup level by cAdvisor with the same two-series
+#      pattern as every other metric (verified live on 2026-12-23 in both
+#      clusters during runner activity windows).
+#
+# CPU:RAM ratio for right-sizing:
+#   node_namespace_pod:container_cpu_usage_seconds_total:sum_irate_incl_gvisor
+#     / (node_namespace_pod:container_memory_working_set_bytes_incl_gvisor / 2^30)
+#   → cores per GiB of working set.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: monitoring-prometheus-gvisor-cpu.rules
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: gvisor-cpu.rules
+      rules:
+        - record: node_namespace_pod:container_cpu_usage_seconds_total:sum_irate_incl_gvisor
+          expr: |
+            max by (node, namespace, pod) (
+              irate(container_cpu_usage_seconds_total{job="kubelet", metrics_path="/metrics/cadvisor", container="", pod!="", id!~".*cri-containerd.*"}[5m])
+            )
+        - record: node_namespace_pod:container_cpu_cfs_throttled_periods_ratio:irate_incl_gvisor
+          expr: |
+            max by (node, namespace, pod) (
+              irate(container_cpu_cfs_throttled_periods_total{job="kubelet", metrics_path="/metrics/cadvisor", container="", pod!="", id!~".*cri-containerd.*"}[5m])
+            )
+            /
+            max by (node, namespace, pod) (
+              irate(container_cpu_cfs_periods_total{job="kubelet", metrics_path="/metrics/cadvisor", container="", pod!="", id!~".*cri-containerd.*"}[5m])
+            )
