@@ -54,7 +54,9 @@ case $verb in
     zfs list -H -p -d1 -t snapshot -o name,creation,used -s creation "$ds"; exit ;;
   status)
     read_journal
-    echo "step=$step saved=$saved snapshot=$good live=$(exists "$ds" && echo present || echo MISSING) mounted=$(mounted "$ds" && echo yes || echo no)"; exit ;;
+    # bytes. The quota also counts snapshots, so a volume can be full with little data in it
+    space=$(zfs get -H -p -o property,value quota,available,usedbysnapshots "$ds" 2>/dev/null | awk '{printf " %s=%s", $1, $2}' || true)
+    echo "step=$step saved=$saved snapshot=$good live=$(exists "$ds" && echo present || echo MISSING) mounted=$(mounted "$ds" && echo yes || echo no)$space"; exit ;;
   rollback|undo) ;;
   *) die "unknown verb" ;;
 esac
