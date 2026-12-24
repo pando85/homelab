@@ -55,13 +55,21 @@ def app_pods(ns, pvc):
     """Pods of the app itself, not of Jobs."""
     names = users(ns, pvc)
     return [p for p in get('pods', '-n', ns)['items'] if p['metadata']['name'] in names and not any(o['kind'] == 'Job' for o in p['metadata'].get('ownerReferences', []))]
+def replicas(ns, pvc):
+    """How many pods the Deployments and StatefulSets using this volume should have."""
+    n = 0
+    for w in get('deployments,statefulsets', '-n', ns)['items']:
+        sp = w['spec']; claims = [v.get('persistentVolumeClaim', {}).get('claimName') for v in sp['template']['spec'].get('volumes', [])]
+        if pvc in claims or any(pvc.startswith(f"{t['metadata']['name']}-{w['metadata']['name']}-") for t in sp.get('volumeClaimTemplates', [])): n += sp.get('replicas', 1)
+    return n
+def state_of(vol): return dict(x.split('=', 1) for x in node('status', vol).stdout.split())
 def backup_running():
     return any(b.get('status', {}).get('phase') in ('InProgress', 'Finalizing', 'WaitingForPluginOperations') for b in get('backups.velero.io', '-n', 'velero')['items'])
 def hold(ns, pvc):
     global held, expected
     if has_hold(ns): die('a hold already exists: run recover')
     if jobs(ns): die('a restore Job already exists: run recover')
-    expected = max(1, len(app_pods(ns, pvc)))
+    expected = max(1, len(app_pods(ns, pvc)), replicas(ns, pvc))
     if backup_running(): die('a Velero backup is running, try later. Nothing changed')
     k('create', '-f', '-', data=json.dumps({'apiVersion': 'v1', 'kind': 'ResourceQuota', 'metadata': {'name': 'restore-hold', 'namespace': ns},
       'spec': {'hard': {'pods': '0'}, 'scopes': ['NotTerminating']}}))
@@ -146,7 +154,7 @@ def recover(ns, pvc, vol, ok):
     global held
     if not has_hold(ns) and not jobs(ns): print('app: nothing to recover'); return velero(ns, pvc, vol, True)
     held = ns if has_hold(ns) else None
-    st = dict(x.split('=', 1) for x in node('status', vol).stdout.split())
+    st = state_of(vol)
     if st['step'] not in ('none', 'swapped', 'undone') or st['live'] != 'present': die(f"the swap is unfinished ({st['step']}): the owner must agree to undo")
     for j in jobs(ns):
         name, s = j['metadata']['name'], j.get('status', {})
@@ -181,7 +189,8 @@ def main():
     if cmd == 'recover': return recover(ns, pvc, vol, ok)
     if cmd == 'undo':
         global held
-        mine = not has_hold(ns)
+        mine, st = not has_hold(ns), state_of(vol)
+        if mine and st['live'] == 'present' and st['step'] in ('none', 'undone'): die('nothing to undo, the app was not touched')
         if mine: hold(ns, pvc)
         else:
             held = ns
