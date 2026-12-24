@@ -50,7 +50,7 @@ def main():
     mode, run, paths = sys.argv[1], sys.argv[2], sys.argv[3:]
     if mode == 'inspect' and not paths:
         for n in sorted(os.listdir(SNAP))[:200]:
-            s = os.lstat(f'{SNAP}/{n}'); print(json.dumps([n, 'dir' if stat.S_ISDIR(s.st_mode) else s.st_size, int(s.st_mtime)]))
+            s = os.lstat(f'{SNAP}/{n}'); print(json.dumps([n, 'dir' if stat.S_ISDIR(s.st_mode) else s.st_size, int(s.st_mtime), f'{s.st_uid}:{s.st_gid}', oct(stat.S_IMODE(s.st_mode))]))
     if mode == 'inspect' and not paths: print('LISTED ONLY: no file content was checked'); return
     todo = []
     for rel in paths:

@@ -6,7 +6,8 @@ description: Restore an application volume from a ZFS snapshot, either single fi
 # Restore a volume
 
 Use only `pvc-restore`. It stops the app, restores and starts it again. Do not scale apps, edit
-ArgoCD, or build your own Jobs or `zfs` commands for a restore, even if it refuses.
+ArgoCD, or build your own Jobs or `zfs` commands for a restore, even if it refuses. If the shell does not
+find it, use the full path `/opt/pvc-restore/pvc-restore`.
 
 **Run `files`, `rollback`, `undo` and `recover` in the background** (`background=true`,
 `notify_on_complete=true`). They can take up to an hour, and the terminal kills foreground commands after
@@ -19,8 +20,17 @@ fault first.
 
     kubectl get pods -n NS
     kubectl logs -n NS POD --previous --tail=80
+    pvc-restore status NS PVC
 
 Continue only if the app reports corrupt or missing data on its volume. Note when the fault started.
+
+**Read the `SPACE` line first.** A full volume is a common cause of an empty or cut-off file, and apps then
+also report `not writable`, `disk I/O error` or `database is locked`. That is not a permissions problem.
+With `VOLUME FULL`, `files` refuses. Tell the owner what `SPACE` says and give both options:
+
+- raise the PVC size in Git, then restore the damaged files. Nothing else is lost. Preferred.
+- a rollback. It frees only what was written since the snapshot, so the volume fills up again if its size
+  stays the same. Everything since the snapshot is lost.
 
 ## 2. Choose a snapshot
 
@@ -74,7 +84,10 @@ Never add `--owner-ok` on your own.
 - `WARNING: volume is over its quota`: pass it on to the owner word for word.
 - No pods for a while after `HOLD REMOVED` is normal: Kubernetes waits up to 17 minutes before it starts
   them again. Wait for `HEALTHY`. Do not start anything else meanwhile.
-- `not Ready after 20 minutes`: report the pod events and logs. Do not start a second restore.
+- `keeps crashing` or `not Ready after 20 minutes`: report the `SPACE` line, the pod events and the new
+  error in the log. Do not start a second restore.
+- Blame permissions only with proof: `pvc-restore inspect NS PVC SNAPSHOT` without file names lists owner
+  and mode, compare them with the user and group in the pod's `securityContext`.
 
 ## 6. Undo
 
@@ -97,5 +110,5 @@ Never edit, relabel or delete `ZFSBackup` objects yourself. Deleting one destroy
 ## 8. Report
 
 What failed, which snapshot, files or full rollback, inspected or not, what data was lost, how to undo,
-and whether the app works now. After a rollback add: newer snapshots of this volume no longer work in
+the `SPACE` line with any warning, and whether the app works now. After a rollback add: newer snapshots of this volume no longer work in
 Kubernetes, the `VELERO:` line, and the saved copy uses space until the owner removes it.

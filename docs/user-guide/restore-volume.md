@@ -36,6 +36,27 @@ After the hold is removed the app can take up to 17 minutes to come back: the co
 growing pauses (at most 1000 seconds), and each failed start during the hold makes the pause longer. This
 is normal, the tool waits for it. Restoring takes about a minute by itself.
 
+## Full volumes
+
+The ZFS quota of a volume is the PVC size and also counts its snapshots. When it is full, apps leave empty or
+cut-off files and report `not writable` or `disk I/O error`, although owner and mode are right. `status`
+prints a `SPACE` line. `files` refuses on a full volume before it stops the app, because the app could not
+start anyway. Raise the PVC size in Git first, then restore the files. A rollback also makes room, but only
+what was written since the snapshot.
+
+## What Kubernetes and ArgoCD see
+
+| Object | `files` | `rollback` |
+|---|---|---|
+| PVC, PV, `ZFSVolume` | unchanged | unchanged: the new dataset takes the old name, so they point to it |
+| Deployment, Git | unchanged | unchanged |
+| Pod | deleted, its controller creates a new one | same |
+| `restore-hold` quota, Jobs, clone PVC | exist during the restore, not in Git, not tracked by ArgoCD | same, without a copy Job |
+| `VolumeSnapshot` | a new `pre-restore-*` | newer ones stay listed as ready but no longer work |
+
+ArgoCD stays Synced, its health is Progressing until the app is back. Git describes the size and class of
+the volume, never its data, so there is nothing to commit and a sync cannot revert a restore.
+
 ## Add or remove a volume
 
 Edit `apps/hermes/files/restore/volumes.tsv`, commit and push, then update the node:
@@ -64,7 +85,9 @@ sudo zfs list -r -o name,used,creation datasets/restore-saved
 sudo zfs destroy -r datasets/restore-saved/<volume>-<timestamp>
 ```
 
-- A volume that was at its quota gets a slightly higher one, with a warning. `undo` restores the old value.
+- A volume that was at its quota gets a slightly higher one, with a warning. `undo` restores the old value,
+  also when the PVC was resized in between: the tool then warns, set it with `sudo zfs set quota=<bytes>
+  datasets/openebs/<volume>`.
 - If the rollback removed the base of the next Velero incremental, the tool relabels the old `ZFSBackup`
   records of that volume and the next run is a full. Old backups stay restorable.
 

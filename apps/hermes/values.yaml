@@ -186,7 +186,7 @@ app-template:
           command: [sh, -ec]
           args:
             - |
-              ln -sfn /opt/pvc-restore/pvc-restore /opt/data/.local/bin/pvc-restore
+              ln -sfn /opt/pvc-restore/pvc-restore /opt/data/bin/pvc-restore
               if [ -f /opt/pvc-restore/SKILL.md ]; then
                 mkdir -p /opt/data/skills/devops/restore-volume
                 install -m 0644 /opt/pvc-restore/SKILL.md /opt/data/skills/devops/restore-volume/SKILL.md

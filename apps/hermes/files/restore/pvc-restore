@@ -63,6 +63,27 @@ def replicas(ns, pvc):
         if pvc in claims or any(pvc.startswith(f"{t['metadata']['name']}-{w['metadata']['name']}-") for t in sp.get('volumeClaimTemplates', [])): n += sp.get('replicas', 1)
     return n
 def state_of(vol): return dict(x.split('=', 1) for x in node('status', vol).stdout.split())
+def space(vol):
+    """(quota, available, used by snapshots) in bytes. None if the volume has no quota or the node gave no numbers."""
+    st = state_of(vol)
+    try: q, a, s = (int(st[x]) for x in ('quota', 'available', 'usedbysnapshots'))
+    except (KeyError, ValueError): return None
+    return (q, a, s) if q else None
+def full(sp): return sp is not None and sp[1] < min(64 << 20, sp[0] // 20)
+def show_space(vol):
+    sp = space(vol)
+    if not sp: print('SPACE: unknown'); return None
+    q, a, s = (x >> 20 for x in sp)
+    print(f'SPACE: {a} MiB free of {q} MiB, old snapshots use {s} MiB')
+    if full(sp): print('VOLUME FULL: this alone makes apps fail with "not writable", "disk I/O error" or empty files. It is not a permissions problem')
+    elif sp[1] < sp[0] * 0.15: print('WARNING: less than 15% free, the volume can fill up again. Tell the owner to raise the PVC size in Git')
+    return sp
+def quantity(v):
+    n = v.rstrip('mkKMGTi'); return int(float(n) * {'': 1, 'm': 0.001, 'Ki': 1 << 10, 'Mi': 1 << 20, 'Gi': 1 << 30, 'Ti': 1 << 40, 'k': 10**3, 'M': 10**6, 'G': 10**9, 'T': 10**12}[v[len(n):]])
+def check_quota(ns, pvc, vol):
+    """An undo brings back the quota from before the rollback, Kubernetes does not repeat a resize made since."""
+    sp, want = space(vol), get('pvc', pvc, '-n', ns)['status']['capacity']['storage']
+    if sp and sp[0] < quantity(want): print(f'WARNING: the volume is limited to {sp[0] >> 20} MiB but the PVC says {want}, the owner must set the quota on prusik')
 def backup_running():
     return any(b.get('status', {}).get('phase') in ('InProgress', 'Finalizing', 'WaitingForPluginOperations') for b in get('backups.velero.io', '-n', 'velero')['items'])
 def hold(ns, pvc):
@@ -92,13 +113,16 @@ def release(ns):
     if jobs(ns): die('a restore Job still exists, the hold is not removed')
     k('delete', 'quota', 'restore-hold', '-n', ns); held = None
     print('HOLD REMOVED: Kubernetes retries by itself, the app can take up to 17 minutes to come back', flush=True)
-def healthy(ns, pvc):
+def healthy(ns, pvc, vol):
     for _ in range(120):
         ps = app_pods(ns, pvc)
+        crash = [(p['metadata']['name'], c['restartCount']) for p in ps for c in p['status'].get('containerStatuses', []) if not c.get('ready') and c.get('restartCount', 0) >= 5]
+        if crash:
+            show_space(vol); die(f'restored, but the app keeps crashing: {crash[0][0]}, {crash[0][1]} restarts. Read the SPACE line and its log before anything else')
         if len(ps) >= expected and all(any(c['type'] == 'Ready' and c['status'] == 'True' for c in p['status'].get('conditions', [])) for p in ps):
-            print('HEALTHY'); return
+            show_space(vol); print('HEALTHY'); return
         time.sleep(10)
-    die('restored, but the app is not Ready after 20 minutes')
+    show_space(vol); die('restored, but the app is not Ready after 20 minutes')
 
 def untouched(log): return 'NOTHING CHANGED' in log and 'WRITING' not in log
 def drop(ns, name):
@@ -170,7 +194,7 @@ def recover(ns, pvc, vol, ok):
     print('state is consistent:', st)
     if held: release(ns)
     velero(ns, pvc, vol, True)
-    healthy(ns, pvc)
+    healthy(ns, pvc, vol)
 
 def main():
     a = [x for x in sys.argv[1:] if x not in ('--skip-inspect', '--owner-ok')]
@@ -186,7 +210,7 @@ def main():
             if s['spec']['source'].get('persistentVolumeClaimName') == pvc: print(s['metadata']['creationTimestamp'], s['metadata']['name'], s.get('status', {}).get('readyToUse'))
         return
     if cmd == 'status':
-        print('hold:', has_hold(ns), '| pods:', users(ns, pvc), '| restore jobs:', [x['metadata']['name'] for x in jobs(ns)]); print(node('status', vol).stdout.strip()); return
+        print('hold:', has_hold(ns), '| pods:', users(ns, pvc), '| restore jobs:', [x['metadata']['name'] for x in jobs(ns)]); print(node('status', vol).stdout.strip()); show_space(vol); return
     if cmd == 'backup-check': return velero(ns, pvc, vol, False)
     lock = open('/tmp/pvc-restore.lock', 'w')
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -203,12 +227,14 @@ def main():
         r = node('undo', vol, ok=False); print(r.stdout, r.stderr)
         if r.returncode == 3 and mine: release(ns); die('nothing to undo, nothing changed, app restarted')
         if r.returncode: die('undo did not finish')
-        release(ns); velero(ns, pvc, vol, True); return healthy(ns, pvc)
+        release(ns); velero(ns, pvc, vol, True); check_quota(ns, pvc, vol); return healthy(ns, pvc, vol)
     if not rest: die('snapshot name is missing')
     snap = snapshot(ns, pvc, rest[0]); paths = rest[1:]
     if cmd == 'files' and not paths: die('no paths')
     zsnap = f"snapshot-{snap['metadata']['uid']}"
     if f'@{zsnap}\t' not in node('list', vol).stdout: die('this snapshot is no longer part of the volume (an earlier rollback moved it), choose another')
+    if cmd != 'inspect' and full(show_space(vol)) and cmd == 'files':
+        die('restoring files cannot fix an app on a full volume. The app was not touched. The owner can raise the PVC size in Git, then run files again, or agree to a rollback')
     if cmd == 'inspect' or not skip:
         if job(ns, pvc, snap, 'inspect', paths)[0] != 'ok': die('inspection failed, the app was not touched')
         if cmd == 'inspect': return
@@ -234,6 +260,6 @@ def main():
             die(f'copy did not finish. Safety snapshot: {safe}')
     release(ns)
     if cmd == 'rollback': velero(ns, pvc, vol, True)
-    healthy(ns, pvc)
+    healthy(ns, pvc, vol)
 try: main()
 except (subprocess.TimeoutExpired, KeyError, ValueError, OSError) as e: die(f'{type(e).__name__}: {str(e)[:300]}')
