@@ -7,6 +7,7 @@
   pvc-restore undo      --owner-ok NS PVC          (last rollback)
   pvc-restore status    NS PVC
   pvc-restore backup-check NS PVC                  (what the next Velero run of this volume will do)
+  pvc-restore cleanup   NS PVC                     (commands for the owner to delete what restores left behind)
   pvc-restore recover   [--owner-ok] NS PVC                     (after this tool was killed: finish or explain)
 Takes up to an hour: run it in the background.
 SNAPSHOT is a VolumeSnapshot name."""
@@ -177,6 +178,29 @@ def velero(ns, pvc, vol, fix):
     bad = [x['metadata']['name'] for x in recs if k('label', 'zfsbackups.zfs.openebs.io', x['metadata']['name'], '-n', 'zfs-localpv', '--overwrite', f'velero.io/schedule-name={OLD}', ok=False).returncode]
     print(f'WARNING: {len(bad)} records not relabelled, run recover again' if bad else f'VELERO: {len(recs)} old records set aside, next run is a full')
 
+def cleanup(ns, pvc, vol):
+    """Print, never run, the commands that delete the leftovers of restores. Only the owner may run them."""
+    copies = [c for c in state_of(vol).get('copies', '-').split(',') if c.startswith('datasets/restore-saved/')]
+    alive = node('list', vol).stdout
+    mine = [s for s in get('volumesnapshots', '-n', ns)['items'] if s['spec']['source'].get('persistentVolumeClaimName') == pvc and s.get('status', {}).get('readyToUse')]
+    dead = [s['metadata']['name'] for s in mine if f"@snapshot-{s['metadata']['uid']}\t" not in alive]
+    safe = [s['metadata']['name'] for s in mine if s['metadata']['name'].startswith(f'pre-restore-{pvc}-') and s['metadata']['name'] not in dead]
+    if not copies and not dead and not safe: print('CLEANUP: nothing left behind'); return
+    when = {'weekly': 'the next weekly Velero backup (Tuesday 02:30 UTC) is Completed',
+            'quaterly': f'the next Velero backup (Wednesday 03:30 UTC) is Completed and "pvc-restore backup-check {ns} {pvc}" shows no WARNING'}.get(get('pvc', pvc, '-n', ns)['metadata'].get('labels', {}).get('backup/retain'))
+    print('CLEANUP BEGIN (for the owner, never run by the agent)')
+    print('Only when the app has worked well for a few days' + (f' and {when}.' if when else '.'), 'This is permanent, the restore cannot be undone afterwards.')
+    if copies:
+        print('On prusik, dry run first. It must list only names under datasets/restore-saved/. If it reports dependent clones, stop, and never use -R:')
+        for c in copies: print(f'  sudo zfs destroy -rnv {c}')
+        print('Then delete:')
+        for c in copies: print(f'  sudo zfs destroy -r {c}')
+    if dead + safe:
+        print('From the workstation, snapshots that no longer work or were only the safety copy:')
+        print(f"  kubectl --context=grigri -n {ns} delete volumesnapshot {' '.join(dead + safe)}")
+    print('Or, 7 days after the restore, from the homelab repository: scripts/zfs-orphan-audit.sh lists all this after its own checks, and deletes it with --apply.')
+    print('CLEANUP END')
+
 def recover(ns, pvc, vol, ok):
     """After the tool or the hermes pod died. Only finishes states that are certainly consistent."""
     global held, expected
@@ -194,12 +218,12 @@ def recover(ns, pvc, vol, ok):
     print('state is consistent:', st)
     if held: release(ns)
     velero(ns, pvc, vol, True)
-    healthy(ns, pvc, vol)
+    healthy(ns, pvc, vol); cleanup(ns, pvc, vol)
 
 def main():
     a = [x for x in sys.argv[1:] if x not in ('--skip-inspect', '--owner-ok')]
     skip, ok = '--skip-inspect' in sys.argv, '--owner-ok' in sys.argv
-    if len(a) < 3 or a[0] not in ('snapshots', 'inspect', 'files', 'rollback', 'undo', 'status', 'recover', 'backup-check'): die(__doc__)
+    if len(a) < 3 or a[0] not in ('snapshots', 'inspect', 'files', 'rollback', 'undo', 'status', 'recover', 'backup-check', 'cleanup'): die(__doc__)
     cmd, ns, pvc, rest = a[0], a[1], a[2], a[3:]
     vol, only_rollback = volume(ns, pvc)
     if only_rollback and cmd in ('inspect', 'files'): die('this volume cannot be cloned by the driver: only rollback --skip-inspect works')
@@ -212,6 +236,7 @@ def main():
     if cmd == 'status':
         print('hold:', has_hold(ns), '| pods:', users(ns, pvc), '| restore jobs:', [x['metadata']['name'] for x in jobs(ns)]); print(node('status', vol).stdout.strip()); show_space(vol); return
     if cmd == 'backup-check': return velero(ns, pvc, vol, False)
+    if cmd == 'cleanup': return cleanup(ns, pvc, vol)
     lock = open('/tmp/pvc-restore.lock', 'w')
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError: die('another pvc-restore is still running, wait for it')
@@ -227,7 +252,7 @@ def main():
         r = node('undo', vol, ok=False); print(r.stdout, r.stderr)
         if r.returncode == 3 and mine: release(ns); die('nothing to undo, nothing changed, app restarted')
         if r.returncode: die('undo did not finish')
-        release(ns); velero(ns, pvc, vol, True); check_quota(ns, pvc, vol); return healthy(ns, pvc, vol)
+        release(ns); velero(ns, pvc, vol, True); check_quota(ns, pvc, vol); healthy(ns, pvc, vol); return cleanup(ns, pvc, vol)
     if not rest: die('snapshot name is missing')
     snap = snapshot(ns, pvc, rest[0]); paths = rest[1:]
     if cmd == 'files' and not paths: die('no paths')
@@ -260,6 +285,6 @@ def main():
             die(f'copy did not finish. Safety snapshot: {safe}')
     release(ns)
     if cmd == 'rollback': velero(ns, pvc, vol, True)
-    healthy(ns, pvc, vol)
+    healthy(ns, pvc, vol); cleanup(ns, pvc, vol)
 try: main()
 except (subprocess.TimeoutExpired, KeyError, ValueError, OSError) as e: die(f'{type(e).__name__}: {str(e)[:300]}')

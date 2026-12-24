@@ -18,6 +18,7 @@ pvc-restore undo      --owner-ok NS PVC
 pvc-restore status    NS PVC
 pvc-restore recover   NS PVC        # after the tool was killed
 pvc-restore backup-check NS PVC     # what the next Velero run will do
+pvc-restore cleanup   NS PVC        # print the commands that delete the leftovers
 ```
 
 ## Where it lives
@@ -67,6 +68,18 @@ cd metal && ANSIBLE_EXTRA_ARGS="-t pvc-rollback --limit prusik" make prepare
 
 Only volumes on `prusik` with a snapshot schedule work. Use mode `rollback-only` for volumes whose size is
 not a whole number of Mi: the CSI driver refuses to clone them.
+
+## Clean up
+
+Every successful restore ends with the exact commands to delete its leftovers, and `cleanup` prints them
+again. The owner runs them, the agent must not. Wait until the app has worked for a few days and the next
+Velero backup is Completed. The saved copy depends on the live volume, not the other way round: deleting
+it does not affect the app, older snapshots or the Velero backups. It ends the possibility to `undo`, and
+snapshots newer than the restored one go with it.
+
+`scripts/zfs-orphan-audit.sh` (a dry run unless you add `--apply`) also lists the leftovers of all restores
+and checks these conditions itself, from 7 days after the restore. Hermes cannot delete them on purpose:
+the saved copy is what makes a wrong rollback reversible.
 
 ## After a file restore
 

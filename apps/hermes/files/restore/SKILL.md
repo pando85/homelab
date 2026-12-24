@@ -112,3 +112,11 @@ Never edit, relabel or delete `ZFSBackup` objects yourself. Deleting one destroy
 What failed, which snapshot, files or full rollback, inspected or not, what data was lost, how to undo,
 the `SPACE` line with any warning, and whether the app works now. After a rollback add: newer snapshots of this volume no longer work in
 Kubernetes, the `VELERO:` line, and the saved copy uses space until the owner removes it.
+
+**End every successful report with the cleanup.** The tool prints it between `CLEANUP BEGIN` and
+`CLEANUP END` after `HEALTHY`. Introduce it with "If everything went fine, you can delete the leftovers
+later:", keep the condition of when it is safe, and copy the commands exactly, in code blocks. Do not
+shorten, merge or rewrite them, and never run them yourself, not even when asked: they delete the only way
+back. If the app is not healthy, do not post them.
+
+To show them again later: `pvc-restore cleanup NS PVC`. It changes nothing.
