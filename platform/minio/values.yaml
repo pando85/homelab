@@ -81,11 +81,30 @@ minio:
             - "s3:GetBucketLocation"
             - "s3:ListBucket"
 
+    # Backup integrity checks (platform/velero): read the velero bucket, nothing else.
+    - name: veleroReadPolicy
+      statements:
+        - effect: Allow
+          resources:
+            - 'arn:aws:s3:::velero/*'
+          actions:
+            - "s3:GetObject"
+        - effect: Allow
+          resources:
+            - 'arn:aws:s3:::velero'
+          actions:
+            - "s3:GetBucketLocation"
+            - "s3:ListBucket"
+
   users:
     - accessKey: velero
       existingSecret: minio-users
       existingSecretKey: veleroPassword
       policy: readwrite
+    - accessKey: velero-read
+      existingSecret: minio-users
+      existingSecretKey: veleroReadPassword
+      policy: veleroReadPolicy
     - accessKey: kaniop
       existingSecret: minio-users
       existingSecretKey: kaniopPassword
