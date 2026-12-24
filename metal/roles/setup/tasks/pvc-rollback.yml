@@ -37,7 +37,7 @@
   copy:
     content: |
       {% for line in lookup('file', pvc_rollback_volumes).splitlines() if line and not line.startswith('#') %}
-      {{ line.split('\t')[2] }}
+      {{ line.split()[2] }}
       {% endfor %}
     dest: /etc/pvc-rollback/volumes
     owner: root
