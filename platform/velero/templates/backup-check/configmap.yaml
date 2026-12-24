@@ -1,0 +1,9 @@
+{{- if .Values.backupCheck.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: velero-backup-check
+data:
+  backup_check.py: |
+{{ .Files.Get "files/backup-check/backup_check.py" | indent 4 }}
+{{- end }}

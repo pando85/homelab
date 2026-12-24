@@ -1,0 +1,143 @@
+{{- if .Values.backupCheck.enabled }}
+{{- $check := .Values.backupCheck }}
+{{- range $mode := list "records" "contents" }}
+{{- $job := index $check $mode }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: velero-backup-check-{{ $mode }}
+spec:
+  schedule: {{ $job.schedule | quote }}
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: {{ $job.deadlineSeconds }}
+      # A failed Job keeps KubeJobFailed firing: keep it until the next run had its turn.
+      ttlSecondsAfterFinished: {{ $job.keepFailedSeconds }}
+      backoffLimit: 2
+      podFailurePolicy:
+        rules:
+          # A finding does not go away by asking again. Evictions and lost nodes do.
+          - action: FailJob
+            onExitCodes:
+              containerName: check
+              operator: In
+              values: [1]
+          - action: Ignore
+            onPodConditions:
+              - type: DisruptionTarget
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: velero-backup-check
+          priorityClassName: low-priority
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          {{- if eq $mode "contents" }}
+          # Next to the object store, so the streams do not cross the network.
+          nodeSelector:
+            kubernetes.io/hostname: grigri
+          initContainers:
+            # zstream only comes with the ZFS tools. apk verifies the package signatures.
+            - name: zstream
+              image: {{ $check.image }}
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  apk add --usermode --root /tools --initdb --no-cache --no-scripts \
+                    --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories zfs
+                  apk info --root /tools -v | grep '^zfs-[0-9]'
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: "1"
+                  memory: 256Mi
+              volumeMounts:
+                - name: tools
+                  mountPath: /tools
+          {{- end }}
+          containers:
+            - name: check
+              image: {{ $check.image }}
+              command: ["python3", "-B", "/check/backup_check.py", {{ $mode | quote }}]
+              env:
+                - name: CRONJOB
+                  value: velero-backup-check-{{ $mode }}
+                - name: VELERO_NAMESPACE
+                  value: {{ $.Release.Namespace }}
+                - name: ZFS_NAMESPACE
+                  value: zfs-localpv
+                - name: INCREMENTALS
+                  value: {{ $check.incrementals | toJson | quote }}
+                - name: GATE_TIMEOUT_SECONDS
+                  value: {{ $job.gateTimeoutSeconds | quote }}
+                - name: S3_ENDPOINT
+                  value: http://minio.minio.svc:9000
+                - name: S3_REGION
+                  value: minio
+                - name: S3_BUCKET
+                  value: velero
+                - name: S3_PREFIX
+                  value: zfs
+                - name: S3_ACCESS_KEY
+                  value: velero-read
+                - name: S3_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: velero-backup-check
+                      key: password
+                {{- if eq $mode "contents" }}
+                - name: ZSTREAM
+                  value: /tools/usr/sbin/zstream
+                - name: LD_LIBRARY_PATH
+                  value: /tools/lib:/tools/usr/lib
+                {{- end }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: {{ ternary "2" "500m" (eq $mode "contents") | quote }}
+                  memory: 256Mi
+              volumeMounts:
+                - name: script
+                  mountPath: /check
+                {{- if eq $mode "contents" }}
+                - name: tools
+                  mountPath: /tools
+                  readOnly: true
+                {{- end }}
+          volumes:
+            - name: script
+              configMap:
+                name: velero-backup-check
+            {{- if eq $mode "contents" }}
+            - name: tools
+              emptyDir:
+                sizeLimit: 100Mi
+            {{- end }}
+{{- end }}
+{{- end }}

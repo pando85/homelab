@@ -1,0 +1,79 @@
+{{- if .Values.backupCheck.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: velero-backup-check
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: velero-backup-check
+rules:
+  - apiGroups: ["velero.io"]
+    resources: ["backups", "schedules"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    resourceNames: ["velero-backup-check-records", "velero-backup-check-contents"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velero-backup-check
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: velero-backup-check
+subjects:
+  - kind: ServiceAccount
+    name: velero-backup-check
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: velero-backup-check
+  namespace: zfs-localpv
+rules:
+  - apiGroups: ["zfs.openebs.io"]
+    resources: ["zfsbackups"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velero-backup-check
+  namespace: zfs-localpv
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: velero-backup-check
+subjects:
+  - kind: ServiceAccount
+    name: velero-backup-check
+    namespace: {{ .Release.Namespace }}
+---
+# Labels and volume names of the claims: which volumes should have a backup, and which have none.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: velero-backup-check
+rules:
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: velero-backup-check
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velero-backup-check
+subjects:
+  - kind: ServiceAccount
+    name: velero-backup-check
+    namespace: {{ .Release.Namespace }}
+{{- end }}

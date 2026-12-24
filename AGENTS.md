@@ -123,7 +123,7 @@ command.
 
 ## Common Pitfalls
 
-Full pitfall index (98 entries grouped by subsystem): `docs/troubleshooting/INDEX.md`
+Full pitfall index (99 entries grouped by subsystem): `docs/troubleshooting/INDEX.md`
 
 **Pre-deployment rules** (no separate doc — must be known before starting work):
 
@@ -158,7 +158,7 @@ Full pitfall index (98 entries grouped by subsystem): `docs/troubleshooting/INDE
   (`argocd-partial-sync-invalid-resource.md`)
 - **Monitoring** (10): Grafana sidecar collisions, Vector log loss, Tempo WAL path collision, DiskPressure Loki gaps, DCGM metric renames on gpu-operator bumps (`dcgm-exporter-metric-renames.md`)
 - **Networking** (13): Cilium stale BPF datapath, Armbian kernel BPF breakage, nodelocaldns LRP, pfSense alias change keeps old states (`pfsense-alias-change-keeps-old-states.md`), Envoy listener drain (`envoy-gateway-listener-drain.md`), Envoy debugging (`envoy-gateway-debugging.md`), Office A Wi-Fi IoT flapping: AP logs give the disconnect reasons, mini switch radio dies after power-on (`office-iot-wifi-flapping.md`), UniFi Wi-Fi client debugging runbook (`unifi-wifi-client-debugging.md`), CiliumNetworkPolicy egress `ipBlock` on a service VIP fails — Cilium DNATs to the pod before policy eval, select pods + pod port instead (`forgejo-mcp-deployment.md`)
-- **Storage & Backup** (14): prusik RAM-bound latency, ZFS orphan leak, Velero backup chains, CI DinD disk fill, sccache keys hash every `CARGO_*` env var (`sccache-cargo-env-cache-keys.md`)
+- **Storage & Backup** (15): prusik RAM-bound latency, ZFS orphan leak, Velero backup chains, backup integrity checks and expiry (`velero-backup-integrity-check.md`), CI DinD disk fill, sccache keys hash every `CARGO_*` env var (`sccache-cargo-env-cache-keys.md`)
 - **Ansible & Infra** (2): cross-host facts in scoped runs, Ubuntu 26.04 compat
 - **LLM Infrastructure** (4): Hermes config overwrite, auth failures, persistent CLI tools,
   `cron.allow_agent_scheduling` is a no-op without lifting the denylist + platform pins

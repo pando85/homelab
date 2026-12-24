@@ -1,0 +1,19 @@
+groups:
+  - name: velero-backups.rules
+    rules:
+      - alert: VeleroNoSuccessfulBackup
+        # Both schedules run weekly. Velero restores this metric from the existing backups after a
+        # restart, so a missing series means there is no completed backup left.
+        expr: |
+          time() - max by (schedule) (
+            velero_backup_last_successful_timestamp{schedule=~"retain-weekly|retain-quaterly"}
+          ) > 8 * 86400
+          or absent(velero_backup_last_successful_timestamp{schedule="retain-weekly"})
+          or absent(velero_backup_last_successful_timestamp{schedule="retain-quaterly"})
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: No successful Velero backup of {{ $labels.schedule }} in 8 days
+          description: Schedule {{ $labels.schedule }} has no completed backup in the last 8 days.
+          runbook_url: https://github.com/pando85/homelab/blob/master/docs/troubleshooting/velero-backup-integrity-check.md

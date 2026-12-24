@@ -12,7 +12,7 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 - [ArgoCD](#argocd) (8 entries)
 - [Monitoring & Observability](#monitoring--observability) (10 entries)
 - [Networking](#networking) (13 entries)
-- [Storage & Backup](#storage--backup) (14 entries)
+- [Storage & Backup](#storage--backup) (15 entries)
 - [Ansible & Infrastructure](#ansible--infrastructure) (2 entries)
 - [LLM Infrastructure](#llm-infrastructure) (4 entries)
 - [Desktop & Home](#desktop--home) (18 entries)
@@ -373,6 +373,11 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   backup since 2026-10-13 is `PartiallyFailed`. Fix: fork image with `ZFS_NETCAT_TIMEOUT` env var
   (default 300s). Do NOT downgrade to 2.10.1 (masks the bug) or lower `multiPartChunkSize` (breaks
   large fulls). See `docs/troubleshooting/velero-truncated-zfs-backups.md`
+
+- `Completed` Velero backups can still be unrestorable. Two CronJobs verify them (daily records, weekly
+  contents). Backup expiry deletes the ZFS streams in the bucket, so a full that expires before its
+  increments takes the whole chain with it. `zstream dump` exits 0 on damaged streams: read its output.
+  See `docs/troubleshooting/velero-backup-integrity-check.md`
 
 - Unattended-upgrades can restart k3s during backup windows, causing `PartiallyFailed` Velero backups.
   Use a broad maintenance window (Mon + Wed–Sun 08:00–18:00) instead of blacklisting systemd packages.

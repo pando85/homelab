@@ -1,0 +1,255 @@
+---
+# Failed runs are reported by the generic KubeJobFailed, these cases cover what it cannot see.
+# docker run --rm -v "$PWD/platform/velero:/v:ro" --entrypoint promtool prom/prometheus \
+#   test rules /v/tests/rules/rules-test.yaml
+rule_files:
+  - ../../rules/backups.yaml
+  - ../../rules/backup-check.yaml
+evaluation_interval: 5m
+tests:
+  - name: "new CronJobs: quiet before their first success is due"
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
+        values: '0x4799'
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-contents", pod="ksm"}'
+        values: '0x4799'
+      - series: 'up{job="kube-state-metrics"}'
+        values: '1x4799'
+    promql_expr_test:
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 31h
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckMissing", alertstate="firing"})'
+        eval_time: 31h
+        exp_samples: []
+  - name: "never succeeded"
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
+        values: '0x4799'
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-contents", pod="ksm"}'
+        values: '0x4799'
+      - series: 'up{job="kube-state-metrics"}'
+        values: '1x4799'
+    promql_expr_test:
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 33h
+        exp_samples:
+          - labels: '{cronjob="velero-backup-check-records"}'
+            value: 1
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 179h
+        exp_samples:
+          - labels: '{cronjob="velero-backup-check-records"}'
+            value: 1
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 181h
+        exp_samples:
+          - labels: '{cronjob="velero-backup-check-records"}'
+            value: 1
+          - labels: '{cronjob="velero-backup-check-contents"}'
+            value: 1
+  - name: "healthy: daily and weekly successes"
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
+        values: '0x4799'
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-contents", pod="ksm"}'
+        values: '0x4799'
+      - series: 'up{job="kube-state-metrics"}'
+        values: '1x4799'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
+        values: '0x287 86400x287 172800x287 259200x287 345600x287 432000x287 518400x287 604800x287 691200x287 777600x287 864000x287 950400x287 1036800x287 1123200x287 1209600x287 1296000x287 1382400x191'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-contents", pod="ksm"}'
+        values: '0x2015 604800x2015 1209600x767'
+    promql_expr_test:
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 100h
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 167h
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 300h
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckMissing", alertstate="firing"})'
+        eval_time: 300h
+        exp_samples: []
+  - name: "slowest healthy case: success after the longest wait for a backup"
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
+        values: '0x4799'
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-contents", pod="ksm"}'
+        values: '0x4799'
+      - series: 'up{job="kube-state-metrics"}'
+        values: '1x4799'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
+        values: '0x359 108000x359'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-contents", pod="ksm"}'
+        values: '0x2147 644400x1199'
+    promql_expr_test:
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 30h
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 59h
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 178h
+        exp_samples:
+          - labels: '{cronjob="velero-backup-check-records"}'
+            value: 1
+  - name: "hung, not started or suspended after a success"
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
+        values: '0x4799'
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-contents", pod="ksm"}'
+        values: '0x4799'
+      - series: 'up{job="kube-state-metrics"}'
+        values: '1x4799'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
+        values: '36000x4799'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-contents", pod="ksm"}'
+        values: '36000x4799'
+    promql_expr_test:
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 41h
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 43h
+        exp_samples:
+          - labels: '{cronjob="velero-backup-check-records"}'
+            value: 1
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 189h
+        exp_samples:
+          - labels: '{cronjob="velero-backup-check-records"}'
+            value: 1
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 191h
+        exp_samples:
+          - labels: '{cronjob="velero-backup-check-records"}'
+            value: 1
+          - labels: '{cronjob="velero-backup-check-contents"}'
+            value: 1
+  - name: "a failed Job is left to KubeJobFailed, once it is gone stale takes over"
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
+        values: '0x4799'
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-contents", pod="ksm"}'
+        values: '0x4799'
+      - series: 'up{job="kube-state-metrics"}'
+        values: '1x4799'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
+        values: '36000x4799'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-contents", pod="ksm"}'
+        values: '0x2015 604800x2015 1209600x767'
+      - series: 'kube_job_failed{namespace="velero", condition="true", job_name="velero-backup-check-records-29800000"}'
+        values: '_x395 1x359'
+    promql_expr_test:
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 60h
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 66h
+        exp_samples:
+          - labels: '{cronjob="velero-backup-check-records"}'
+            value: 1
+  - name: "a failed contents Job does not hide a stale records check"
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
+        values: '0x4799'
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-contents", pod="ksm"}'
+        values: '0x4799'
+      - series: 'up{job="kube-state-metrics"}'
+        values: '1x4799'
+      - series: 'kube_job_failed{namespace="velero", condition="true", job_name="velero-backup-check-contents-29800000"}'
+        values: '1x4799'
+    promql_expr_test:
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 40h
+        exp_samples:
+          - labels: '{cronjob="velero-backup-check-records"}'
+            value: 1
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
+        eval_time: 200h
+        exp_samples:
+          - labels: '{cronjob="velero-backup-check-records"}'
+            value: 1
+  - name: "removed CronJob"
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
+        values: '0x4799'
+      - series: 'up{job="kube-state-metrics"}'
+        values: '1x4799'
+    promql_expr_test:
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckMissing", alertstate="firing"})'
+        eval_time: 30m
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckMissing", alertstate="firing"})'
+        eval_time: 2h
+        exp_samples:
+          - labels: '{cronjob="velero-backup-check-contents"}'
+            value: 1
+  - name: "kube-state-metrics down is not a removed CronJob"
+    interval: 5m
+    input_series:
+      - series: 'up{job="kube-state-metrics"}'
+        values: '0x4799'
+    promql_expr_test:
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckMissing", alertstate="firing"})'
+        eval_time: 5h
+        exp_samples: []
+  - name: "backups on time"
+    interval: 5m
+    input_series:
+      - series: 'velero_backup_last_successful_timestamp{schedule="retain-weekly"}'
+        values: '0x2015 604800x2015 1209600x767'
+      - series: 'velero_backup_last_successful_timestamp{schedule="retain-quaterly"}'
+        values: '0x2015 604800x2015 1209600x767'
+    promql_expr_test:
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroNoSuccessfulBackup", alertstate="firing"})'
+        eval_time: 167h
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroNoSuccessfulBackup", alertstate="firing"})'
+        eval_time: 190h
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroNoSuccessfulBackup", alertstate="firing"})'
+        eval_time: 350h
+        exp_samples: []
+  - name: "one schedule without success for 8 days"
+    interval: 5m
+    input_series:
+      - series: 'velero_backup_last_successful_timestamp{schedule="retain-weekly"}'
+        values: '0x2015 604800x2015 1209600x767'
+      - series: 'velero_backup_last_successful_timestamp{schedule="retain-quaterly"}'
+        values: '0x4799'
+    promql_expr_test:
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroNoSuccessfulBackup", alertstate="firing"})'
+        eval_time: 192h
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroNoSuccessfulBackup", alertstate="firing"})'
+        eval_time: 194h
+        exp_samples:
+          - labels: '{schedule="retain-quaterly"}'
+            value: 1
+  - name: "no completed backup left"
+    interval: 5m
+    input_series:
+      - series: 'velero_backup_last_successful_timestamp{schedule="retain-weekly"}'
+        values: '0x2015 604800x2015 1209600x767'
+    promql_expr_test:
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroNoSuccessfulBackup", alertstate="firing"})'
+        eval_time: 30m
+        exp_samples: []
+      - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroNoSuccessfulBackup", alertstate="firing"})'
+        eval_time: 2h
+        exp_samples:
+          - labels: '{schedule="retain-quaterly"}'
+            value: 1

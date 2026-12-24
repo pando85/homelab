@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: velero-backups
+  labels:
+    release: monitoring
+spec:
+{{ .Files.Get "rules/backups.yaml" | indent 2 }}
+{{- if .Values.backupCheck.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: velero-backup-check
+  labels:
+    release: monitoring
+spec:
+{{ .Files.Get "rules/backup-check.yaml" | indent 2 }}
+{{- end }}

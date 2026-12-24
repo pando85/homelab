@@ -1,3 +1,28 @@
+# Read-only integrity checks of the ZFS backups, see
+# docs/troubleshooting/velero-backup-integrity-check.md
+backupCheck:
+  # Reads the bucket as the MinIO user velero-read (platform/minio), password in Vault /minio/users.
+  enabled: true
+  # renovate: datasource=docker depName=python
+  image: python:3.14.10-alpine3.23
+  # Increments between two fulls per schedule: incrBackupCount of its volumeSnapshotLocation.
+  incrementals:
+    retain-quaterly: 11
+    retain-weekly: 0
+  # All times in UTC, like the Velero schedules. gateTimeoutSeconds is how long a check waits for
+  # running backups before it fails, deadlineSeconds includes that wait.
+  records:
+    schedule: "0 10 * * *"
+    gateTimeoutSeconds: 18000
+    deadlineSeconds: 21600
+    keepFailedSeconds: 108000
+  contents:
+    # After the Wed 03:30 backup; the deadline ends before the Thu offsite copy (01:30 UTC).
+    schedule: "0 12 * * 3"
+    gateTimeoutSeconds: 18000
+    deadlineSeconds: 39600
+    keepFailedSeconds: 644400
+
 velero:
   resources: # https://velero.io/docs/v1.10/performance-guidance/#case-3-1062510k-files-781-directories-1000mb-per-file-total-10376gb-content
     requests:

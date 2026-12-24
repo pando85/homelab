@@ -1,0 +1,49 @@
+groups:
+  - name: velero-backup-check.rules
+    rules:
+      # A failed run is reported by the generic KubeJobFailed (every namespace, 15m). These rules
+      # cover what it cannot see: a check that hangs, never starts, is suspended or was removed.
+      # Limits: longest regular time between two successes plus a margin.
+      - alert: VeleroBackupCheckStale
+        expr: |
+          (
+            time() - max by (namespace, cronjob) (
+              kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-records"}
+              or on (namespace, cronjob)
+              kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-records"}
+            ) > 32 * 3600
+            or
+            time() - max by (namespace, cronjob) (
+              kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-contents"}
+              or on (namespace, cronjob)
+              kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-contents"}
+            ) > 180 * 3600
+          )
+          unless on (namespace, cronjob) label_replace(
+            kube_job_failed{namespace="velero", condition="true", job_name=~"velero-backup-check-.+"} == 1,
+            "cronjob", "$1", "job_name", "(velero-backup-check-[a-z]+)-.*"
+          )
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.cronjob }} has not succeeded in time"
+          description: |
+            CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} had its last success (or was
+            created) {{ $value | humanizeDuration }} ago and no failed Job explains it: it hangs,
+            did not start or is suspended. The backups are not being verified.
+          runbook_url: https://github.com/pando85/homelab/blob/master/docs/troubleshooting/velero-backup-integrity-check.md
+      - alert: VeleroBackupCheckMissing
+        expr: |
+          (
+            absent(kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-records"})
+            or absent(kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-contents"})
+          )
+          and on () (max(up{job="kube-state-metrics"}) == 1)
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.cronjob }} does not exist"
+          description: CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} is gone, the backups are not being verified.
+          runbook_url: https://github.com/pando85/homelab/blob/master/docs/troubleshooting/velero-backup-integrity-check.md
