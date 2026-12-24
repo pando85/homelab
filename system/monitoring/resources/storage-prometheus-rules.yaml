@@ -80,3 +80,27 @@ spec:
           for: 1h
           labels:
             severity: warning
+        # A rollback with pvc-restore keeps the previous dataset in datasets/restore-saved. It has
+        # no ZFSVolume CR, so ZFSVolumeOrphaned cannot see it. The name holds the time of the
+        # restore and is never reused: present now and 14 days ago means it was forgotten.
+        # A window of one day instead of a single point tolerates gaps of the exporter.
+        - alert: RestoreCopyLeftBehind
+          annotations:
+            summary: Saved copy of a volume restore was never cleaned up
+            description: |
+              {{ $labels.name }} is older than 14 days and uses {{ $value | humanize1024 }}B.
+              While it exists, the snapshot that was restored cannot be pruned.
+
+              List all leftovers read-only with:
+                scripts/zfs-orphan-audit.sh
+              which says why a copy is kept. Re-run with --apply to delete. The restore
+              cannot be undone afterwards.
+
+              See docs/user-guide/restore-volume.md, "Clean up".
+          expr: |
+            max by (name) (zfs_dataset_used_bytes{type="filesystem", name=~"datasets/restore-saved/.+"})
+            and on (name)
+            max by (name) (max_over_time(zfs_dataset_used_bytes{type="filesystem", name=~"datasets/restore-saved/.+"}[1d] offset 14d))
+          for: 1h
+          labels:
+            severity: warning

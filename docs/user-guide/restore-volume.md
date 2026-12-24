@@ -80,6 +80,8 @@ snapshots newer than the restored one go with it.
 `scripts/zfs-orphan-audit.sh` (a dry run unless you add `--apply`) also lists the leftovers of all restores
 and checks these conditions itself, from 7 days after the restore. Hermes cannot delete them on purpose:
 the saved copy is what makes a wrong rollback reversible.
+The alert `RestoreCopyLeftBehind` fires for a saved copy older than 14 days. It does not see `pre-restore-*`
+snapshots, the script does.
 
 ## After a file restore
 
