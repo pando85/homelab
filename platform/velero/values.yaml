@@ -12,13 +12,13 @@ backupCheck:
   # All times in UTC, like the Velero schedules. gateTimeoutSeconds is how long a check waits for
   # running backups before it fails, deadlineSeconds includes that wait.
   records:
-    schedule: "0 10 * * *"
+    schedule: "14 10 * * *"
     gateTimeoutSeconds: 18000
     deadlineSeconds: 21600
     keepFailedSeconds: 108000
   contents:
     # After the Wed 03:30 backup; the deadline ends before the Thu offsite copy (01:30 UTC).
-    schedule: "0 12 * * 3"
+    schedule: "16 10 * * 4"
     gateTimeoutSeconds: 18000
     deadlineSeconds: 39600
     keepFailedSeconds: 644400
