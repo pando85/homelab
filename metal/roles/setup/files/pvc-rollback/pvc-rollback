@@ -16,11 +16,11 @@ die() { echo "error: $1" >&2; logger -t pvc-rollback -- "FAILED ${verb:-} ${vol:
 exists() { zfs list -H -o name "$1" >/dev/null 2>&1; }
 name_ok() { [[ $1 =~ ^[a-z0-9][a-z0-9.-]{0,127}$ ]]; }
 # Look in every mount namespace: a container can hold a mount the host does not show.
-# Processes vanish while reading, so cat's exit code must not decide the answer.
+# Processes vanish while reading, so cat's exit code must not decide the answer. Nothing read: assume mounted.
 mounted() {
-  local m; m=$(cat /proc/[0-9]*/mountinfo 2>/dev/null || true)
-  [[ -n $m ]] || return 0      # cannot tell: assume mounted
-  awk -v d="$1" '{for(i=1;i<=NF;i++) if($i=="-" && $(i+1)=="zfs" && $(i+2)==d) f=1} END{exit !f}' <<<"$m"
+  local v; v=$(cat /proc/[0-9]*/mountinfo 2>/dev/null | awk -v d=" - zfs $1 " \
+    'index($0,d) {f=1; exit} END {print (NR && !f) ? "no" : "yes"}' || true)
+  [[ $v != no ]]
 }
 journal() { printf '%s %s %s\n' "$1" "$2" "$3" >"$STATE/$vol.tmp"; sync "$STATE/$vol.tmp"; mv "$STATE/$vol.tmp" "$STATE/$vol"; sync "$STATE"; }
 read_journal() { step=none saved=- good=-; [[ -f $STATE/$vol ]] && read -r step saved good <"$STATE/$vol"; true; }
