@@ -56,7 +56,9 @@ case $verb in
     read_journal
     # bytes. The quota also counts snapshots, so a volume can be full with little data in it
     space=$(zfs get -H -p -o property,value quota,available,usedbysnapshots "$ds" 2>/dev/null | awk '{printf " %s=%s", $1, $2}' || true)
-    echo "step=$step saved=$saved snapshot=$good live=$(exists "$ds" && echo present || echo MISSING) mounted=$(mounted "$ds" && echo yes || echo no)$space"; exit ;;
+    copies=$(zfs list -H -o name -d1 "$SAVED" 2>/dev/null | awk -v p="$SAVED/$vol-" \
+      'index($0,p)==1 && substr($0,length(p)+1) ~ /^(undone-)?[0-9]+$/ {printf "%s%s", s, $0; s=","}' || true)
+    echo "step=$step saved=$saved snapshot=$good live=$(exists "$ds" && echo present || echo MISSING) mounted=$(mounted "$ds" && echo yes || echo no)$space copies=${copies:--}"; exit ;;
   rollback|undo) ;;
   *) die "unknown verb" ;;
 esac
