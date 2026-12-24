@@ -1,4 +1,24 @@
 # namespace	pvc	volume	note	mode
-restore-scratch	scratch-data	pvc-b9948c53-851b-44da-89a3-2e392be45185	-	all
-restore-scratch	scratch-full	pvc-4725896c-4df1-4cf0-8b42-1ca8ea78b50f	-	all
-restore-scratch	scratch-odd	pvc-f6367e50-e70d-45b3-b397-9e60249f3c18	-	all
+antdroid	antdroid-data	antdroid-data	-	rollback-only
+battery-optimizer	battery-optimizer-data	pvc-154a939a-0bc5-4194-b90e-cf438fc7df23	-	all
+bazarr	config-bazarr	config-bazarr	-	all
+freshrss	freshrss-config	freshrss-config	other state exists outside this volume	all
+home-assistant	home-assistant-config	home-assistant-config	other state exists outside this volume	all
+immich	immich-data	pvc-717c0fb1-33d3-400c-972a-ca76767b1156	other state exists outside this volume	all
+jellyfin	config-jellyfin	config-jellyfin	-	all
+jellyseerr	jellyseerr-config	jellyseerr-config	-	all
+lidarr	config-lidarr	pvc-6b640497-c19a-4709-bd06-063661dfc3fc	-	all
+m-rajoy-api	m-rajoy-api-data	m-rajoy-api-data	-	rollback-only
+mintpsicologia	mintpsicologia-wordpress	pvc-9729425a-ab08-4655-b84b-aa5c9ff00441	other state exists outside this volume	all
+mosquitto	mosquitto-data	pvc-dfe79fd3-523a-403f-8ffa-ec21c2b3cbe2	-	all
+mosquitto-tls	mosquitto-tls	pvc-009b568f-a5dc-4285-9f53-44af23948740	-	all
+music-assistant	music-assistant-data	pvc-77835649-1fbe-4e7f-8ec5-fb9b04cba8b8	-	all
+navidrome	data-navidrome	data-navidrome	other state exists outside this volume	all
+navidrome	music-navidrome	music-navidrome	other state exists outside this volume	all
+nextcloud	nextcloud-nextcloud-data	nextcloud-nextcloud-data	other state exists outside this volume	all
+prowlarr	prowlarr-config	prowlarr-config	-	all
+qbittorrent	config-qbittorrent	config-qbittorrent	-	all
+radarr	config-radarr	config-radarr	other state exists outside this volume	all
+sonarr	config-sonarr	config-sonarr	other state exists outside this volume	all
+special-web	special-web-data	pvc-2bbdd58d-8066-48be-869e-8c1ec8c9ccac	-	all
+wallabag	wallabag-images	wallabag-images	other state exists outside this volume	all
