@@ -2,6 +2,9 @@
 
 ## ZFS
 
+File volumes on `prusik`: use `pvc-restore`, see [Restore a volume](restore-volume.md). By hand, with the
+app stopped:
+
 ```bash
 zfs rollback ${ZFS_VOLUME}@{ZFS_SNAPSHOT}
 ```

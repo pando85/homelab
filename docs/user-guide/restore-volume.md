@@ -32,6 +32,10 @@ pvc-restore backup-check NS PVC     # what the next Velero run will do
 The app is held with the ResourceQuota `restore-hold` (`pods: 0` for pods without a deadline), so ArgoCD
 sees no difference. While it exists, no pod of that namespace can start.
 
+After the hold is removed the app can take up to 17 minutes to come back: the controller retries with
+growing pauses (at most 1000 seconds), and each failed start during the hold makes the pause longer. This
+is normal, the tool waits for it. Restoring takes about a minute by itself.
+
 ## Add or remove a volume
 
 Edit `apps/hermes/files/restore/volumes.tsv`, commit and push, then update the node:
@@ -43,19 +47,24 @@ cd metal && ANSIBLE_EXTRA_ARGS="-t pvc-rollback --limit prusik" make prepare
 Only volumes on `prusik` with a snapshot schedule work. Use mode `rollback-only` for volumes whose size is
 not a whole number of Mi: the CSI driver refuses to clone them.
 
-## After a rollback
+## After a file restore
+
+The `pre-restore-*` snapshot is never pruned: `kubectl delete volumesnapshot -n NS pre-restore-...`
+
+## After a rollback or undo
 
 - Newer snapshots moved to the saved dataset. Their `VolumeSnapshot` objects still look ready but no
   longer work.
-- The saved dataset uses space, and the snapshot that was restored cannot be pruned while it exists. When
-  the app is confirmed good, look at it and remove it on `prusik`:
+- The saved dataset (after an undo: `<volume>-undone-<timestamp>`) uses space. While it exists, the
+  snapshot that was restored cannot be pruned: its `ZFSSnapshot` stays with a deletion date and the driver
+  keeps retrying. When the app is confirmed good, look at the saved dataset and remove it on `prusik`:
 
 ```bash
 sudo zfs list -r -o name,used,creation datasets/restore-saved
 sudo zfs destroy -r datasets/restore-saved/<volume>-<timestamp>
 ```
 
-- `pre-restore-*` snapshots are never pruned: `kubectl delete volumesnapshot -n NS pre-restore-...`
+- A volume that was at its quota gets a slightly higher one, with a warning. `undo` restores the old value.
 - If the rollback removed the base of the next Velero incremental, the tool relabels the old `ZFSBackup`
   records of that volume and the next run is a full. Old backups stay restorable.
 
