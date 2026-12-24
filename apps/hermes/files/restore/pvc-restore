@@ -155,9 +155,10 @@ def velero(ns, pvc, vol, fix):
 
 def recover(ns, pvc, vol, ok):
     """After the tool or the hermes pod died. Only finishes states that are certainly consistent."""
-    global held
+    global held, expected
     if not has_hold(ns) and not jobs(ns): print('app: nothing to recover'); return velero(ns, pvc, vol, True)
     held = ns if has_hold(ns) else None
+    expected = max(1, replicas(ns, pvc))
     st = state_of(vol)
     if st['step'] not in ('none', 'swapped', 'undone') or st['live'] != 'present': die(f"the swap is unfinished ({st['step']}): the owner must agree to undo")
     for j in jobs(ns):
