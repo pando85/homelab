@@ -79,15 +79,19 @@ def hold(ns, pvc):
         time.sleep(1)
     else: release(ns); die('the hold did not become active')
     print('HOLD: app is being stopped')
+    gone = set()       # once each: every extra change of a pod makes the controller wait longer afterwards
     for _ in range(60):
         p = users(ns, pvc)
         if not p: return
-        k('delete', 'pod', '-n', ns, '--wait=false', *p, ok=False); time.sleep(5)
+        new = [x for x in p if x not in gone]; gone.update(new)
+        if new: k('delete', 'pod', '-n', ns, '--wait=false', *new, ok=False)
+        time.sleep(5)
     release(ns); die('pods did not stop, hold removed, nothing changed')
 def release(ns):
     global held
     if jobs(ns): die('a restore Job still exists, the hold is not removed')
-    k('delete', 'quota', 'restore-hold', '-n', ns); held = None; print('HOLD REMOVED')
+    k('delete', 'quota', 'restore-hold', '-n', ns); held = None
+    print('HOLD REMOVED: Kubernetes retries by itself, the app can take up to 17 minutes to come back', flush=True)
 def healthy(ns, pvc):
     for _ in range(120):
         ps = app_pods(ns, pvc)
