@@ -1,12 +1,16 @@
-{{- /* One-off backups. The plugin takes the schedule from the name, so these continue the incremental chain
-of the scratch volume like the weekly run would. No schedule-name label: they must not count in its metrics. */ -}}
+{{- /* One-off backups of the scratch volume. With `chain` they carry the label of the weekly schedule, so the
+plugin continues the incremental chain of this volume like the weekly run would. */ -}}
 {{- range .Values.backups }}
 ---
 apiVersion: velero.io/v1
 kind: Backup
 metadata:
-  name: retain-quaterly-{{ . }}
+  name: retain-quaterly-{{ .at }}
   namespace: velero
+  {{- if .chain }}
+  labels:
+    velero.io/schedule-name: retain-quaterly
+  {{- end }}
 spec:
   includedNamespaces:
     - restore-scratch

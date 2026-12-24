@@ -19,4 +19,6 @@ volumes:
 
 # UTC timestamps, add one to run a backup
 backups:
-  - "20261224095500"
+  - at: "20261224095500"
+  - at: "20261224100013"
+    chain: true
