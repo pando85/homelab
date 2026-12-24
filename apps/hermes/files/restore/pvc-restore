@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Restore an approved volume. Runbook: docs/user-guide/restore-volume.md in the homelab repository.
+  pvc-restore snapshots NS PVC
+  pvc-restore inspect   NS PVC SNAPSHOT [PATH...]
+  pvc-restore files     [--skip-inspect] NS PVC SNAPSHOT PATH...
+  pvc-restore rollback  [--skip-inspect] --owner-ok NS PVC SNAPSHOT [PATH...]   (paths are only inspected)
+  pvc-restore undo      --owner-ok NS PVC          (last rollback)
+  pvc-restore status    NS PVC
+  pvc-restore backup-check NS PVC                  (what the next Velero run of this volume will do)
+  pvc-restore recover   [--owner-ok] NS PVC                     (after this tool was killed: finish or explain)
+Takes up to an hour: run it in the background.
+SNAPSHOT is a VolumeSnapshot name."""
+import fcntl, json, os, subprocess, sys, time
+HERE = '/opt/pvc-restore'      # not realpath: a ConfigMap update replaces the directory behind it
+IMAGE = open(f'{HERE}/image').read().strip()
+KUBECTL = ['/opt/data/bin/kubectl', f'--kubeconfig={HERE}/kubeconfig', '--cache-dir=/tmp/pvc-restore-kube']
+SSH = ['ssh', '-F', '/dev/null', '-i', '/var/run/secrets/pvc-rollback/id_ed25519', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
+       '-o', 'StrictHostKeyChecking=yes', '-o', f'UserKnownHostsFile={HERE}/known_hosts', '-o', 'ConnectTimeout=10', 'hermes-restore@prusik']
+
+held = None      # namespace whose hold this process owns
+expected = 1      # app pods to wait for
+def die(m):
+    print('ERROR:', m, file=sys.stderr)
+    if held: print(f'THE APP STAYS STOPPED: hold still active in {held}. Run recover, tell the owner', file=sys.stderr)
+    sys.exit(1)
+def run(cmd, data=None, ok=True, t=120):
+    r = subprocess.run(cmd, input=data, capture_output=True, text=True, timeout=t)
+    if ok and r.returncode: die((r.stderr or r.stdout).strip()[-600:])
+    return r
+def k(*a, **kw): return run([*KUBECTL, *a], **kw)
+def get(*a): return json.loads(k('get', *a, '-o', 'json').stdout)
+def node(*a, ok=True): return run(SSH + [' '.join(a)], ok=ok, t=600)
+
+def volume(ns, pvc):
+    for l in open(f'{HERE}/volumes.tsv'):
+        f = l.rstrip('\n').split('\t')
+        if f[:2] == [ns, pvc]:
+            if get('pvc', pvc, '-n', ns)['spec'].get('volumeName') != f[2]: die('the PVC now points to another volume')
+            if f[3] != '-': print('NOTE:', f[3])
+            return f[2], f[4] == 'rollback-only'
+    die('volume is not approved')
+def snapshot(ns, pvc, name):
+    s = get('volumesnapshot', name, '-n', ns)
+    if s['spec']['source'].get('persistentVolumeClaimName') != pvc: die('snapshot is from another volume')
+    if not s.get('status', {}).get('readyToUse'): die('snapshot is not ready')
+    return s
+def users(ns, pvc):
+    return [p['metadata']['name'] for p in get('pods', '-n', ns)['items'] if p['status'].get('phase') not in ('Succeeded', 'Failed')
+            and any(v.get('persistentVolumeClaim', {}).get('claimName') == pvc for v in p['spec'].get('volumes', []))]
+
+def has_hold(ns):
+    r = k('get', 'quota', 'restore-hold', '-n', ns, '--ignore-not-found', '-o', 'name'); return bool(r.stdout.strip())
+def jobs(ns): return get('jobs', '-n', ns, '-l', 'restore.grigri.cloud/worker=true')['items']
+def app_pods(ns, pvc):
+    """Pods of the app itself, not of Jobs."""
+    names = users(ns, pvc)
+    return [p for p in get('pods', '-n', ns)['items'] if p['metadata']['name'] in names and not any(o['kind'] == 'Job' for o in p['metadata'].get('ownerReferences', []))]
+def hold(ns, pvc):
+    global held, expected
+    if has_hold(ns): die('a hold already exists: run recover')
+    if jobs(ns): die('a restore Job already exists: run recover')
+    expected = max(1, len(app_pods(ns, pvc)))
+    for b in get('backups.velero.io', '-n', 'velero')['items']:
+        if b.get('status', {}).get('phase') in ('InProgress', 'Finalizing', 'WaitingForPluginOperations'): die('a Velero backup is running, try later')
+    k('create', '-f', '-', data=json.dumps({'apiVersion': 'v1', 'kind': 'ResourceQuota', 'metadata': {'name': 'restore-hold', 'namespace': ns},
+      'spec': {'hard': {'pods': '0'}, 'scopes': ['NotTerminating']}}))
+    held = ns
+    for _ in range(30):
+        if get('quota', 'restore-hold', '-n', ns).get('status', {}).get('hard'): break
+        time.sleep(1)
+    else: release(ns); die('the hold did not become active')
+    print('HOLD: app is being stopped')
+    for _ in range(60):
+        p = users(ns, pvc)
+        if not p: return
+        k('delete', 'pod', '-n', ns, '--wait=false', *p, ok=False); time.sleep(5)
+    release(ns); die('pods did not stop, hold removed, nothing changed')
+def release(ns):
+    global held
+    if jobs(ns): die('a restore Job still exists, the hold is not removed')
+    k('delete', 'quota', 'restore-hold', '-n', ns); held = None; print('HOLD REMOVED')
+def healthy(ns, pvc):
+    for _ in range(120):
+        ps = app_pods(ns, pvc)
+        if len(ps) >= expected and all(any(c['type'] == 'Ready' and c['status'] == 'True' for c in p['status'].get('conditions', [])) for p in ps):
+            print('HEALTHY'); return
+        time.sleep(10)
+    die('restored, but the app is not Ready after 20 minutes')
+
+def untouched(log): return 'NOTHING CHANGED' in log and 'WRITING' not in log
+def drop(ns, name):
+    """Delete the Job and wait for its pod: the clone goes with it and nothing can write afterwards."""
+    k('delete', 'job', name, '-n', ns, '--cascade=foreground', '--timeout=300s', t=330)
+def job(ns, pvc, snap, mode, paths):
+    size = snap['status']['restoreSize']; name = f'restore-{mode}-{int(time.time())}'
+    vols = [{'name': 'tmp', 'emptyDir': {}}, {'name': 'snapshot', 'ephemeral': {'volumeClaimTemplate': {'spec': {
+        'storageClassName': 'restore-clone', 'accessModes': ['ReadWriteOnce'], 'resources': {'requests': {'storage': size}},
+        'dataSource': {'apiGroup': 'snapshot.storage.k8s.io', 'kind': 'VolumeSnapshot', 'name': snap['metadata']['name']}}}}}]
+    mounts = [{'name': 'tmp', 'mountPath': '/tmp'}, {'name': 'snapshot', 'mountPath': '/snapshot', 'readOnly': True}]
+    if mode == 'copy':
+        vols.append({'name': 'live', 'persistentVolumeClaim': {'claimName': pvc}}); mounts.append({'name': 'live', 'mountPath': '/live'})
+    pod = {'restartPolicy': 'Never', 'activeDeadlineSeconds': 1800, 'automountServiceAccountToken': False, 'enableServiceLinks': False,
+        'nodeSelector': {'kubernetes.io/hostname': 'prusik'}, 'securityContext': {'seccompProfile': {'type': 'RuntimeDefault'}}, 'volumes': vols,
+        'containers': [{'name': 'worker', 'image': IMAGE, 'command': ['python3', '-I', '-c', open(f'{HERE}/worker.py').read(), mode, name, *paths],
+            'volumeMounts': mounts, 'resources': {'requests': {'cpu': '100m', 'memory': '128Mi'}, 'limits': {'memory': '1Gi'}},
+            'securityContext': {'runAsUser': 0, 'readOnlyRootFilesystem': True, 'allowPrivilegeEscalation': False,
+                'capabilities': {'drop': ['ALL'], 'add': ['CHOWN', 'DAC_OVERRIDE', 'FOWNER']}}}]}
+    k('create', '-f', '-', data=json.dumps({'apiVersion': 'batch/v1', 'kind': 'Job', 'metadata': {'name': name, 'namespace': ns, 'labels': {'restore.grigri.cloud/worker': 'true'}},
+        'spec': {'backoffLimit': 0, 'activeDeadlineSeconds': 2100, 'template': {'metadata': {'labels': {'restore.grigri.cloud/worker': 'true'}}, 'spec': pod}}}))
+    state = 'unknown'
+    for _ in range(440):       # longer than the Job deadline, which also covers a pod that never starts
+        s = get('job', name, '-n', ns).get('status', {})
+        if s.get('succeeded'): state = 'ok'; break
+        if s.get('failed'): state = 'failed'; break
+        time.sleep(5)
+    log = k('logs', '-n', ns, f'job/{name}', ok=False).stdout; print(log.strip()[-6000:])
+    # Keep a copy Job that may have written: a missing log proves nothing, a killed pod takes it along.
+    if mode == 'inspect' or state == 'ok' or (state == 'failed' and untouched(log)): drop(ns, name)
+    return state, log
+
+SCHED, OLD = 'retain-quaterly', 'retain-quaterly.rolled-back'
+def velero(ns, pvc, vol, fix):
+    """The backup plugin counts the records labelled with the schedule: 0 or a multiple of 12 means full,
+    else incremental from the newest one. If a swap moved that snapshot away, the incremental can only fail:
+    relabel the old records so the count is 0. Never fatal: the volume itself is fine."""
+    if get('pvc', pvc, '-n', ns)['metadata'].get('labels', {}).get('backup/retain') != 'quaterly':
+        print('VELERO: always full for this volume, nothing to do'); return
+    r = k('get', 'zfsbackups.zfs.openebs.io', '-n', 'zfs-localpv', '-l', f'velero.io/volname={vol},velero.io/schedule-name={SCHED}', '-o', 'json', ok=False)
+    l = node('list', vol, ok=False)
+    if r.returncode or l.returncode: print('WARNING: Velero records not checked, run backup-check later'); return
+    recs = json.loads(r.stdout)['items']
+    done = sorted((x for x in recs if x.get('status') == 'Done'), key=lambda x: x['spec']['snapName'])
+    if done: print('VELERO: last backup', done[-1]['spec']['snapName'], 'incremental' if done[-1]['spec'].get('prevSnapName') else 'full', '| records', len(recs))
+    if not recs: print('VELERO: next run is a full'); return
+    if done and f"@{done[-1]['spec']['snapName']}\t" in l.stdout:
+        print('VELERO: its snapshot is present, next run is', 'a full' if len(recs) % 12 == 0 else 'an incremental'); return
+    # Not trusted even at a multiple of 12: records that expire before the next run change the count.
+    if not fix: print('WARNING: the next Velero run will fail, its base snapshot is not on this volume. Run recover'); return
+    bad = [x['metadata']['name'] for x in recs if k('label', 'zfsbackups.zfs.openebs.io', x['metadata']['name'], '-n', 'zfs-localpv', '--overwrite', f'velero.io/schedule-name={OLD}', ok=False).returncode]
+    print(f'WARNING: {len(bad)} records not relabelled, run recover again' if bad else f'VELERO: {len(recs)} old records set aside, next run is a full')
+
+def recover(ns, pvc, vol, ok):
+    """After the tool or the hermes pod died. Only finishes states that are certainly consistent."""
+    global held
+    if not has_hold(ns) and not jobs(ns): print('app: nothing to recover'); return velero(ns, pvc, vol, True)
+    held = ns if has_hold(ns) else None
+    st = dict(x.split('=', 1) for x in node('status', vol).stdout.split())
+    if st['step'] not in ('none', 'swapped', 'undone') or st['live'] != 'present': die(f"the swap is unfinished ({st['step']}): the owner must agree to undo")
+    for j in jobs(ns):
+        name, s = j['metadata']['name'], j.get('status', {})
+        if not s.get('succeeded') and not s.get('failed'): die(f'{name} is still running, run recover again later')
+        log = k('logs', '-n', ns, f'job/{name}', ok=False).stdout; print(log.strip()[-3000:])
+        if '-copy-' in name and not s.get('succeeded') and not untouched(log) and not ok: die(f'{name} stopped while copying: files may be half restored. With the owner\'s yes: recover --owner-ok, then restore the files from the pre-restore snapshot')
+        drop(ns, name)
+    print('state is consistent:', st)
+    if held: release(ns)
+    velero(ns, pvc, vol, True)
+    healthy(ns, pvc)
+
+def main():
+    a = [x for x in sys.argv[1:] if x not in ('--skip-inspect', '--owner-ok')]
+    skip, ok = '--skip-inspect' in sys.argv, '--owner-ok' in sys.argv
+    if len(a) < 3 or a[0] not in ('snapshots', 'inspect', 'files', 'rollback', 'undo', 'status', 'recover', 'backup-check'): die(__doc__)
+    cmd, ns, pvc, rest = a[0], a[1], a[2], a[3:]
+    vol, only_rollback = volume(ns, pvc)
+    if only_rollback and cmd in ('inspect', 'files'): die('this volume cannot be cloned by the driver: only rollback --skip-inspect works')
+    if only_rollback and cmd == 'rollback' and not skip: die('this volume cannot be inspected: use --skip-inspect and tell the owner')
+    if cmd in ('rollback', 'undo') and not ok: die('ask the owner first, then add --owner-ok')
+    if cmd == 'snapshots':
+        for s in sorted(get('volumesnapshots', '-n', ns)['items'], key=lambda s: s['metadata']['creationTimestamp']):
+            if s['spec']['source'].get('persistentVolumeClaimName') == pvc: print(s['metadata']['creationTimestamp'], s['metadata']['name'], s.get('status', {}).get('readyToUse'))
+        return
+    if cmd == 'status':
+        print('hold:', has_hold(ns), '| pods:', users(ns, pvc), '| restore jobs:', [x['metadata']['name'] for x in jobs(ns)]); print(node('status', vol).stdout.strip()); return
+    if cmd == 'backup-check': return velero(ns, pvc, vol, False)
+    lock = open('/tmp/pvc-restore.lock', 'w')
+    try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: die('another pvc-restore is still running, wait for it')
+    if cmd == 'recover': return recover(ns, pvc, vol, ok)
+    if cmd == 'undo':
+        global held
+        mine = not has_hold(ns)
+        if mine: hold(ns, pvc)
+        else:
+            held = ns
+            if jobs(ns) or users(ns, pvc): die('something still uses the volume')
+        r = node('undo', vol, ok=False); print(r.stdout, r.stderr)
+        if r.returncode == 3 and mine: release(ns); die('nothing to undo, nothing changed, app restarted')
+        if r.returncode: die('undo did not finish')
+        release(ns); velero(ns, pvc, vol, True); return healthy(ns, pvc)
+    if not rest: die('snapshot name is missing')
+    snap = snapshot(ns, pvc, rest[0]); paths = rest[1:]
+    if cmd == 'files' and not paths: die('no paths')
+    zsnap = f"snapshot-{snap['metadata']['uid']}"
+    if f'@{zsnap}\t' not in node('list', vol).stdout: die('this snapshot is no longer part of the volume (an earlier rollback moved it), choose another')
+    if cmd == 'inspect' or not skip:
+        if job(ns, pvc, snap, 'inspect', paths)[0] != 'ok': die('inspection failed, the app was not touched')
+        if cmd == 'inspect': return
+    else: print('INSPECTION SKIPPED')
+    hold(ns, pvc)
+    if cmd == 'rollback':
+        r = node('rollback', vol, zsnap, ok=False); print(r.stdout, r.stderr)
+        if r.returncode:
+            if r.returncode == 3: release(ns); die('rollback refused, nothing changed, app restarted')   # guaranteed by the node script
+            die('rollback did not finish')
+    else:
+        safe = f'pre-restore-{pvc}-{int(time.time())}'
+        k('create', '-f', '-', data=json.dumps({'apiVersion': 'snapshot.storage.k8s.io/v1', 'kind': 'VolumeSnapshot', 'metadata': {'name': safe, 'namespace': ns},
+            'spec': {'volumeSnapshotClassName': 'zfspv-snapclass', 'source': {'persistentVolumeClaimName': pvc}}}))
+        for _ in range(60):
+            if get('volumesnapshot', safe, '-n', ns).get('status', {}).get('readyToUse'): break
+            time.sleep(2)
+        else: release(ns); die('no safety snapshot, nothing changed')
+        print('SAFETY SNAPSHOT', safe)
+        state, log = job(ns, pvc, snap, 'copy', paths)
+        if state != 'ok':
+            if state == 'failed' and untouched(log): release(ns); die('copy failed, nothing changed, app restarted')
+            die(f'copy did not finish. Safety snapshot: {safe}')
+    release(ns)
+    if cmd == 'rollback': velero(ns, pvc, vol, True)
+    healthy(ns, pvc)
+try: main()
+except (subprocess.TimeoutExpired, KeyError, ValueError, OSError) as e: die(f'{type(e).__name__}: {str(e)[:300]}')

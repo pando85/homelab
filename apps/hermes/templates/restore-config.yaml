@@ -1,0 +1,28 @@
+# Restore tool of the agent: docs/user-guide/restore-volume.md
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hermes-restore
+data:
+  image: {{ printf "%s:%s" .Values.restore.image.repository .Values.restore.image.tag }}
+  {{- range $path, $_ := .Files.Glob "files/restore/*" }}
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}
+---
+# Key that prusik accepts only for the pvc-rollback script
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: hermes-pvc-rollback
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: vault
+  target:
+    name: hermes-pvc-rollback
+  data:
+    - secretKey: id_ed25519
+      remoteRef:
+        key: /hermes/pvc-rollback
+        property: id_ed25519

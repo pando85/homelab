@@ -1,0 +1,215 @@
+# Permissions of the restore tool, on top of rbac.yaml: docs/user-guide/restore-volume.md
+{{- $claims := list }}
+{{- $volumes := list }}
+{{- range splitList "\n" (.Files.Get "files/restore/volumes.tsv") }}
+{{- if and . (not (hasPrefix "#" .)) }}
+{{- $f := splitList "\t" . }}
+{{- $claims = append $claims (printf "'%s/%s'" (index $f 0) (index $f 1)) }}
+{{- $volumes = append $volumes (printf "'%s'" (index $f 2)) }}
+{{- end }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: hermes-agent-restore
+rules:
+- apiGroups:
+  - snapshot.storage.k8s.io
+  resources:
+  - volumesnapshots
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+- apiGroups:
+  - ''
+  resources:
+  - resourcequotas
+  verbs:
+  - create
+- apiGroups:
+  - ''
+  resources:
+  - resourcequotas
+  resourceNames:
+  - restore-hold
+  verbs:
+  - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hermes-agent-restore
+subjects:
+- kind: ServiceAccount
+  name: hermes-agent
+  namespace: hermes
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: hermes-agent-restore
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: restore-clone
+provisioner: zfs.csi.openebs.io
+parameters:
+  fstype: zfs
+  poolname: datasets/openebs
+  shared: 'yes'
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: hermes-restore-hold
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - ''
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      resources:
+      - resourcequotas
+  matchConditions:
+  - name: only-hermes
+    expression: request.userInfo.username == 'system:serviceaccount:hermes:hermes-agent'
+  variables:
+  - name: allowed
+    expression: "[{{ join ", " $claims }}]"
+  validations:
+  - expression: object.metadata.name == 'restore-hold' && variables.allowed.exists(a, a.startsWith(object.metadata.namespace + '/'))
+    message: only restore-hold, only in namespaces with an approved volume
+  - expression: '!has(object.metadata.finalizers) || object.metadata.finalizers.size() == 0'
+    message: no finalizers on the hold
+  - expression: has(object.spec.hard) && object.spec.hard.size() == 1 && 'pods' in object.spec.hard && string(object.spec.hard['pods']) == '0' && has(object.spec.scopes) && object.spec.scopes == ['NotTerminating'] && !has(object.spec.scopeSelector)
+    message: the hold must be exactly pods=0 on NotTerminating pods
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: hermes-restore-hold
+spec:
+  policyName: hermes-restore-hold
+  validationActions:
+  - Deny
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: hermes-restore-snapshot
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - snapshot.storage.k8s.io
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      resources:
+      - volumesnapshots
+  matchConditions:
+  - name: only-hermes
+    expression: request.userInfo.username == 'system:serviceaccount:hermes:hermes-agent'
+  variables:
+  - name: allowed
+    expression: "[{{ join ", " $claims }}]"
+  validations:
+  - expression: has(object.metadata.name) && object.metadata.name.startsWith('pre-restore-')
+    message: only pre-restore-* snapshots
+  - expression: '!has(object.metadata.labels) || object.metadata.labels.size() == 0'
+    message: no labels, snapscheduler prunes by label
+  - expression: '!has(object.metadata.finalizers) || object.metadata.finalizers.size() == 0'
+    message: no finalizers
+  - expression: has(object.spec.source.persistentVolumeClaimName) && (object.metadata.namespace + '/' + object.spec.source.persistentVolumeClaimName) in variables.allowed
+    message: volume is not approved
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: hermes-restore-snapshot
+spec:
+  policyName: hermes-restore-snapshot
+  validationActions:
+  - Deny
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hermes-restore-velero
+  namespace: zfs-localpv
+rules:
+- apiGroups:
+  - zfs.openebs.io
+  resources:
+  - zfsbackups
+  verbs:
+  - get
+  - list
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hermes-restore-velero
+  namespace: zfs-localpv
+subjects:
+- kind: ServiceAccount
+  name: hermes-agent
+  namespace: hermes
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hermes-restore-velero
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: hermes-restore-velero
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - zfs.openebs.io
+      apiVersions:
+      - '*'
+      operations:
+      - CREATE
+      - UPDATE
+      - DELETE
+      resources:
+      - zfsbackups
+  matchConditions:
+  - name: only-hermes
+    expression: request.userInfo.username == 'system:serviceaccount:hermes:hermes-agent'
+  validations:
+  - expression: request.operation == 'UPDATE'
+    message: 'records are never created or deleted: a delete destroys the snapshot'
+  - expression: request.operation != 'UPDATE' || oldObject.spec.volumeName in [{{ join ", " $volumes }}]
+    message: volume is not approved
+  - expression: 'request.operation != ''UPDATE'' || (object.spec == oldObject.spec && (has(object.status) ? object.status : '''') == (has(oldObject.status) ? oldObject.status : ''''))'
+    message: spec and status must not change
+  - expression: 'request.operation != ''UPDATE'' || ((has(object.metadata.finalizers) ? object.metadata.finalizers : []) == (has(oldObject.metadata.finalizers) ? oldObject.metadata.finalizers : []) && (has(object.metadata.annotations) ? object.metadata.annotations : {}) == (has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}) && (has(object.metadata.ownerReferences) ? object.metadata.ownerReferences : []) == (has(oldObject.metadata.ownerReferences) ? oldObject.metadata.ownerReferences : []))'
+    message: only the schedule label may change
+  - expression: 'request.operation != ''UPDATE'' || (has(object.metadata.labels) && has(oldObject.metadata.labels) && object.metadata.labels.size() == oldObject.metadata.labels.size() && oldObject.metadata.labels.all(k, k in object.metadata.labels && (k == ''velero.io/schedule-name'' ? (oldObject.metadata.labels[k] == ''retain-quaterly'' && object.metadata.labels[k] == ''retain-quaterly.rolled-back'') : object.metadata.labels[k] == oldObject.metadata.labels[k])))'
+    message: only schedule-name from retain-quaterly to retain-quaterly.rolled-back
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: hermes-restore-velero
+spec:
+  policyName: hermes-restore-velero
+  validationActions:
+  - Deny

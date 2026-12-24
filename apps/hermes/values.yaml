@@ -143,11 +143,22 @@ global:
       runAsUser: 0
       runAsGroup: 0
 
+# Volume restore tool of the agent (templates/restore-*.yaml, docs/user-guide/restore-volume.md)
+restore:
+  # image of the Job that inspects and copies files
+  image:
+    repository: public.ecr.aws/docker/library/python
+    tag: 3.15.3-alpine3.25
+
 app-template:
   controllers:
     hermes:
       labels:
         backup/retain: quaterly
+      annotations:
+        # the init container below installs from these at start
+        configmap.reloader.stakater.com/reload: hermes-restore
+        secret.reloader.stakater.com/reload: hermes-pvc-rollback
       type: statefulset
       pod:
         enableServiceLinks: false
@@ -165,6 +176,23 @@ app-template:
             - -c
           args:
             - cp -L /var/run/secrets/kubernetes.io/serviceaccount/* /sa-token/ && find /sa-token -type d -exec chmod 0755 {} \; && find /sa-token -type f -exec chmod 0644 {} \;
+        # The agent runs as uid 10000 and cannot read a root-owned secret file. The link puts
+        # pvc-restore in its PATH. Without the key everything but the restore tool still works.
+        install-pvc-restore:
+          image:
+            repository: public.ecr.aws/docker/library/busybox
+            tag: "1.38"
+          command: [sh, -ec]
+          args:
+            - |
+              ln -sfn /opt/pvc-restore/pvc-restore /opt/data/.local/bin/pvc-restore
+              if [ -s /pvc-rollback-secret/id_ed25519 ]; then
+                install -o 10000 -g 10000 -m 0400 /pvc-rollback-secret/id_ed25519 /pvc-rollback/id_ed25519
+              else
+                echo "WARNING: no SSH key, pvc-restore will not work"
+              fi
+          securityContext:
+            runAsUser: 0
       containers:
         hermes:
           image:
@@ -269,4 +297,34 @@ app-template:
             - path: /sa-token
           hermes:
             - path: /var/run/secrets/hermes-k8s
+              readOnly: true
+    restore-tool:
+      type: configMap
+      name: hermes-restore
+      defaultMode: 0755
+      advancedMounts:
+        hermes:
+          hermes:
+            - path: /opt/pvc-restore
+              readOnly: true
+    pvc-rollback-secret:
+      type: custom
+      volumeSpec:
+        secret:
+          secretName: hermes-pvc-rollback
+          optional: true
+      advancedMounts:
+        hermes:
+          install-pvc-restore:
+            - path: /pvc-rollback-secret
+              readOnly: true
+    pvc-rollback:
+      type: emptyDir
+      medium: Memory
+      advancedMounts:
+        hermes:
+          install-pvc-restore:
+            - path: /pvc-rollback
+          hermes:
+            - path: /var/run/secrets/pvc-rollback
               readOnly: true

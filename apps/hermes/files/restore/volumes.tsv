@@ -1,0 +1,4 @@
+# namespace	pvc	volume	note	mode
+restore-scratch	scratch-data	pvc-b9948c53-851b-44da-89a3-2e392be45185	-	all
+restore-scratch	scratch-full	pvc-4725896c-4df1-4cf0-8b42-1ca8ea78b50f	-	all
+restore-scratch	scratch-odd	pvc-f6367e50-e70d-45b3-b397-9e60249f3c18	-	all
