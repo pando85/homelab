@@ -177,7 +177,8 @@ app-template:
           args:
             - cp -L /var/run/secrets/kubernetes.io/serviceaccount/* /sa-token/ && find /sa-token -type d -exec chmod 0755 {} \; && find /sa-token -type f -exec chmod 0644 {} \;
         # The agent runs as uid 10000 and cannot read a root-owned secret file. The link puts
-        # pvc-restore in its PATH. Without the key everything but the restore tool still works.
+        # pvc-restore in its PATH, the skill has to be a file on the volume to be found.
+        # Without the key everything but the restore tool still works.
         install-pvc-restore:
           image:
             repository: public.ecr.aws/docker/library/busybox
@@ -186,6 +187,10 @@ app-template:
           args:
             - |
               ln -sfn /opt/pvc-restore/pvc-restore /opt/data/.local/bin/pvc-restore
+              if [ -f /opt/pvc-restore/SKILL.md ]; then
+                mkdir -p /opt/data/skills/devops/restore-volume
+                install -m 0644 /opt/pvc-restore/SKILL.md /opt/data/skills/devops/restore-volume/SKILL.md
+              fi
               if [ -s /pvc-rollback-secret/id_ed25519 ]; then
                 install -o 10000 -g 10000 -m 0400 /pvc-rollback-secret/id_ed25519 /pvc-rollback/id_ed25519
               else
@@ -304,6 +309,9 @@ app-template:
       defaultMode: 0755
       advancedMounts:
         hermes:
+          install-pvc-restore:
+            - path: /opt/pvc-restore
+              readOnly: true
           hermes:
             - path: /opt/pvc-restore
               readOnly: true
