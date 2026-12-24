@@ -1,0 +1,78 @@
+---
+# SSH user that can only run pvc-rollback on approved volumes: docs/user-guide/restore-volume.md
+- name: pvc-rollback | Add user
+  user:
+    name: hermes-restore
+    system: true
+    password: '*'
+    shell: /bin/sh
+    home: /var/lib/hermes-restore
+    create_home: false
+
+- name: pvc-rollback | Create directories
+  file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /var/lib/hermes-restore, mode: '0755'}
+    - {path: /var/lib/hermes-restore/.ssh, mode: '0755'}
+    - {path: /etc/pvc-rollback, mode: '0755'}
+    - {path: /var/lib/pvc-rollback, mode: '0700'}
+
+- name: pvc-rollback | Install scripts
+  copy:
+    src: "pvc-rollback/{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - {src: pvc-rollback, dest: /usr/local/sbin/pvc-rollback}
+    - {src: pvc-rollback-gate, dest: /usr/local/bin/pvc-rollback-gate}
+
+- name: pvc-rollback | Install approved volumes
+  copy:
+    content: |
+      {% for line in lookup('file', pvc_rollback_volumes).splitlines() if line and not line.startswith('#') %}
+      {{ line.split('\t')[2] }}
+      {% endfor %}
+    dest: /etc/pvc-rollback/volumes
+    owner: root
+    group: root
+    mode: '0644'
+  vars:
+    # the same list the restore tool uses
+    pvc_rollback_volumes: "{{ playbook_dir }}/../../../apps/hermes/files/restore/volumes.tsv"
+
+- name: pvc-rollback | Allow the script with sudo
+  copy:
+    content: |
+      hermes-restore ALL=(root) NOPASSWD: /usr/local/sbin/pvc-rollback
+    dest: /etc/sudoers.d/pvc-rollback
+    owner: root
+    group: root
+    mode: '0440'
+    validate: visudo -cf %s
+
+- name: pvc-rollback | Look for the dataset of saved volumes
+  command: zfs list -H -o name datasets/restore-saved
+  register: pvc_rollback_saved
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: pvc-rollback | Create the dataset of saved volumes
+  command: zfs create -o canmount=off -o mountpoint=none datasets/restore-saved
+  when: pvc_rollback_saved.rc != 0
+
+# last, so the key does not work before the rest is in place
+- name: pvc-rollback | Install the key
+  copy:
+    src: pvc-rollback/authorized_keys
+    dest: /var/lib/hermes-restore/.ssh/authorized_keys
+    owner: root
+    group: root
+    mode: '0644'

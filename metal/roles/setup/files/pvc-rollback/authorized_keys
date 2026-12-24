@@ -1,0 +1,1 @@
+restrict,command="/usr/local/bin/pvc-rollback-gate" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMhZmCqgFMZPJdokHfbiElndWtyaL2k/TI2ko7P321LR pvc-rollback

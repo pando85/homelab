@@ -1,0 +1,18 @@
+#!/bin/bash
+# Forced SSH command for user hermes-restore. Runs unprivileged. Installed root:root 0755.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+deny() { echo "denied: $1" >&2; exit 2; }
+req=${SSH_ORIGINAL_COMMAND:-}
+(( ${#req} <= 300 )) || deny "request too long"
+[[ $req =~ ^[a-z0-9@\ .-]+$ ]] || deny "invalid characters"
+read -r verb vol snap extra <<<"$req"
+[[ -z ${extra:-} ]] || deny "too many arguments"
+[[ ${vol:-} =~ ^[a-z0-9][a-z0-9.-]{0,127}$ ]] || deny "invalid volume"
+case $verb in
+  list|status|undo) [[ -z ${snap:-} ]] || deny "too many arguments"
+                    exec sudo -n /usr/local/sbin/pvc-rollback "$verb" "$vol" ;;
+  rollback) [[ ${snap:-} =~ ^[a-z0-9][a-z0-9.-]{0,127}$ ]] || deny "invalid snapshot"
+            exec sudo -n /usr/local/sbin/pvc-rollback rollback "$vol" "$snap" ;;
+  *) deny "use: list|status|undo <volume>, rollback <volume> <snapshot>" ;;
+esac

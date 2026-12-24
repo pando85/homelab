@@ -1,0 +1,123 @@
+#!/bin/bash
+# Swap an approved PVC dataset with a clone of one of its snapshots. Never destroys anything.
+# Installed root:root 0755. Trusts nothing from the caller.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+LIVE=datasets/openebs
+SAVED=datasets/restore-saved          # created once by Ansible: canmount=off, mountpoint=none
+ALLOW=/etc/pvc-rollback/volumes       # one dataset name per line
+STATE=/var/lib/pvc-rollback           # one journal per volume, survives a reboot
+# Local properties a clone does not take from its origin. quota/refquota are handled apart.
+PROPS='reservation refreservation recordsize compression checksum copies dedup atime relatime xattr acltype sync logbias primarycache secondarycache snapdir'
+
+rc=3    # exit 3: nothing changed. exit 1: may be half done, keep the app stopped
+die() { echo "error: $1" >&2; logger -t pvc-rollback -- "FAILED ${verb:-} ${vol:-} ${snap:-}: $1"; exit "$rc"; }
+exists() { zfs list -H -o name "$1" >/dev/null 2>&1; }
+name_ok() { [[ $1 =~ ^[a-z0-9][a-z0-9.-]{0,127}$ ]]; }
+# Look in every mount namespace: a container can hold a mount the host does not show.
+# Processes vanish while reading, so cat's exit code must not decide the answer.
+mounted() {
+  local m; m=$(cat /proc/[0-9]*/mountinfo 2>/dev/null || true)
+  [[ -n $m ]] || return 0      # cannot tell: assume mounted
+  awk -v d="$1" '{for(i=1;i<=NF;i++) if($i=="-" && $(i+1)=="zfs" && $(i+2)==d) f=1} END{exit !f}' <<<"$m"
+}
+journal() { printf '%s %s %s\n' "$1" "$2" "$3" >"$STATE/$vol.tmp"; sync "$STATE/$vol.tmp"; mv "$STATE/$vol.tmp" "$STATE/$vol"; sync "$STATE"; }
+read_journal() { step=none saved=- good=-; [[ -f $STATE/$vol ]] && read -r step saved good <"$STATE/$vol"; true; }
+prop() { zfs get -H -p -s local,received -o value "$1" "$2"; }
+# promote charges snapshots to the quota, so a full volume needs it lifted for a moment
+save_quota() { # dataset. Keeps an earlier unfinished record.
+  [[ -f $STATE/$vol.quota ]] || { echo "$(prop quota "$1") $(prop refquota "$1")" >"$STATE/$vol.quota.tmp"; sync "$STATE/$vol.quota.tmp"; mv "$STATE/$vol.quota.tmp" "$STATE/$vol.quota"; }
+}
+put_quota() { # dataset
+  local q r p v u; [[ -f $STATE/$vol.quota ]] || return 0
+  IFS=' ' read -r q r <"$STATE/$vol.quota" || true
+  for p in "quota=${q:-0}" "refquota=${r:-0}"; do
+    v=${p#*=}; [[ $v =~ ^[1-9][0-9]*$ ]] || continue
+    zfs set "$p" "$1" && continue
+    # The volume is already over its limit. Keep a limit just above what it uses.
+    u=$(zfs get -H -p -o value used "$1"); u=$(( (u / 1048576 + 16) * 1048576 ))
+    zfs set "${p%%=*}=$u" "$1" || u=none
+    echo "WARNING: volume is over its ${p%%=*} of $v, now set to $u, the owner must fix it"
+  done
+  rm -f "$STATE/$vol.quota"
+}
+
+(( $# >= 2 && $# <= 3 )) || die "usage"
+verb=$1 vol=$2 snap=${3:-}
+name_ok "$vol" || die "invalid volume"
+grep -Fxq -- "$vol" "$ALLOW" || die "volume is not approved"
+ds=$LIVE/$vol
+
+case $verb in
+  list)
+    zfs list -H -p -d1 -t snapshot -o name,creation,used -s creation "$ds"; exit ;;
+  status)
+    read_journal
+    echo "step=$step saved=$saved snapshot=$good live=$(exists "$ds" && echo present || echo MISSING) mounted=$(mounted "$ds" && echo yes || echo no)"; exit ;;
+  rollback|undo) ;;
+  *) die "unknown verb" ;;
+esac
+
+exec 9>"$STATE/.lock"; flock -n 9 || die "another rollback is running"
+mounted "$ds" && die "volume is still mounted, stop the app first"
+exists "$SAVED" || die "$SAVED does not exist"
+read_journal
+stamp() { # dataset prefix: a name that is not taken yet
+  local n; n=$1$(date -u +%Y%m%d%H%M%S)
+  while exists "$n"; do sleep 1; n=$1$(date -u +%Y%m%d%H%M%S); done; echo "$n"
+}
+
+if [[ $verb == rollback ]]; then
+  name_ok "$snap" || die "invalid snapshot"
+  [[ $step == none || $step == swapped || $step == undone ]] || die "an earlier swap is unfinished ($step), run undo"
+  exists "$ds" || die "live dataset is missing"
+  exists "$ds@$snap" || die "snapshot does not belong to this volume, or moved away in an earlier rollback"
+  opts=(-o mountpoint=legacy)
+  for p in $PROPS; do
+    v=$(prop "$p" "$ds")
+    [[ -z $v || $v == 0 || $v == none ]] || opts+=(-o "$p=$v")
+  done
+  while IFS=$'\t' read -r p v; do
+    [[ $p != *:* ]] || opts+=(-o "$p=$v")
+  done < <(zfs get -H -p -s local,received -o property,value all "$ds")
+  target=$(stamp "$SAVED/$vol-")
+  logger -t pvc-rollback -- "rollback $vol to $snap, saving $target"
+  prev=("$step" "$saved" "$good")     # keep the last undo if nothing changes now
+  rm -f "$STATE/$vol.quota"
+  journal renaming "$target" "$snap"; rc=1
+  zfs rename "$ds" "$target" || { exists "$ds" && { journal "${prev[@]}"; rc=3; }; die "rename failed"; }
+  journal renamed "$target" "$snap"
+  if ! zfs clone "${opts[@]}" "$target@$snap" "$ds"; then
+    exists "$ds" || { zfs rename "$target" "$ds" && journal "${prev[@]}" && rc=3; }
+    die "clone failed, see status"
+  fi
+  journal cloned "$target" "$snap"
+  zfs promote "$ds" || die "promote failed, run undo"
+  save_quota "$target"; put_quota "$ds"
+  journal swapped "$target" "$snap"
+  echo "ok: $vol is at $snap, previous state in $target"
+else
+  if [[ $step == none || $step == undone ]]; then exists "$ds" || rc=1; die "nothing to undo"; fi
+  [[ $saved == "$SAVED/$vol-"* ]] || { rc=1; die "bad journal"; }
+  if ! exists "$saved"; then
+    exists "$ds" || { rc=1; die "live and saved datasets are missing"; }
+    [[ $step != swapped ]] || die "the saved copy was removed, nothing to undo"
+    put_quota "$ds"; journal undone - -       # the swap or an undo stopped after the last rename
+    echo "ok: $vol was already back to its state before the rollback"; exit
+  fi
+  logger -t pvc-rollback -- "undo $vol from $saved"
+  [[ $step == undoing ]] || rm -f "$STATE/$vol.quota"
+  save_quota "$saved"
+  journal undoing "$saved" "$good"; rc=1
+  zfs set quota=none refquota=none "$saved" || die "quota could not be lifted"
+  if exists "$ds"; then
+    # After promote the saved dataset depends on the live one: turn that around first.
+    [[ $(zfs get -H -o value origin "$saved") != "$ds@"* ]] || zfs promote "$saved" || die "promote failed"
+    zfs rename "$ds" "$(stamp "$SAVED/$vol-undone-")" || die "rename failed"
+  fi
+  zfs rename "$saved" "$ds" || die "rename back failed, run undo again"
+  put_quota "$ds"
+  journal undone - -
+  echo "ok: $vol is back to its state before the rollback"
+fi

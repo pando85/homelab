@@ -52,3 +52,10 @@
   tags:
     - setup
     - zfs
+
+- name: Volume rollback
+  import_tasks: pvc-rollback.yml
+  when: ansible_hostname == 'prusik'
+  tags:
+    - setup
+    - pvc-rollback
