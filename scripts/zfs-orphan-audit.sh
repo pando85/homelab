@@ -35,8 +35,15 @@
 #   artifacts of a dead volume) and need --include-snapshotted; everything else
 #   is a HARD blocker and is never overridden, even under --apply.
 #
+# RESTORE LEFTOVERS
+#   Also lists what `pvc-restore` leaves behind (docs/user-guide/restore-volume.md): copies in
+#   datasets/restore-saved, the VolumeSnapshots that moved there, and pre-restore-* snapshots.
+#   A copy is deleted only if it is at least 7 days old, its volume is mounted, no swap is
+#   unfinished, nothing depends on it, and Velero has backed the volume up since the restore.
+#
 # REQUIREMENTS
-#   kubectl context `grigri`; passwordless ssh to each ZFS node.
+#   kubectl context `grigri`; passwordless ssh to each ZFS node; jq; passwordless sudo on the
+#   nodes for the restore leftovers.
 set -uo pipefail
 
 CTX="${ZFS_AUDIT_CONTEXT:-grigri}"
@@ -50,7 +57,7 @@ for a in "$@"; do
     --apply)               MODE=apply ;;
     --dry-run)             MODE=dry ;;
     --include-snapshotted) INCLUDE_SNAPPED=1 ;;
-    -h|--help)             sed -n '2,40p' "$0"; exit 0 ;;
+    -h|--help)             sed -n '2,/^set /{/^#/p}' "$0"; exit 0 ;;
     *) echo "usage: $0 [--dry-run|--apply] [--include-snapshotted]" >&2; exit 2 ;;
   esac
 done
@@ -73,7 +80,7 @@ CRS=$(kubectl --context="$CTX" get zfsvolumes.zfs.openebs.io -A \
   -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.metadata.namespace}{"\t"}{.spec.poolName}{"\t"}{.spec.ownerNodeID}{"\t"}{.metadata.deletionTimestamp}{"\n"}{end}' 2>/dev/null)
 [ -z "$CRS" ] && { echo "no ZFSVolume CRs found - is the openebs zfs-localpv operator installed?" >&2; exit 1; }
 
-has() { [ -n "${2:-}" ] && printf '%s\n' "$1" | grep -qxF -- "$2"; }
+has() { [ -n "${2:-}" ] && grep -qxF -- "$2" <<<"$1"; }
 
 # ------------------------------------------------------------------ host side
 # One ssh per node per pool, not per volume.
@@ -170,6 +177,65 @@ if [ "$N_SKIP" -gt 0 ]; then
   echo "      Any other SKIP reason is a HARD blocker - do not override it."
 fi
 
+# ---------------------------------------------------------- restore leftovers
+SAVED=datasets/restore-saved
+MIN_AGE=$((7 * 86400))
+NOW=$(date +%s)
+COPY_DEL=(); PRE_DEL=()
+
+# One line per copy: dataset, live volume mounted, journal step, destroyable, snapshots, bytes
+# shellcheck disable=SC2016  # expanded on the remote node
+COPY_SCAN='for c in $(zfs list -H -o name -d1 '$SAVED' 2>/dev/null | tail -n +2); do
+  v=$(echo "${c##*/}" | sed -E "s/-(undone-)?[0-9]{14}$//")
+  m=$(zfs get -H -o value mounted "datasets/openebs/$v" 2>/dev/null) || m=missing
+  s=$(sudo -n cat "/var/lib/pvc-rollback/$v" 2>/dev/null | cut -d" " -f1)
+  d=no; sudo -n zfs destroy -rn "$c" >/dev/null 2>&1 && d=yes
+  n=$(zfs list -H -o name -t snapshot -d1 "$c" 2>/dev/null | sed "s/.*@//" | paste -sd,)
+  echo "$c $m ${s:-unknown} $d ${n:--} $(zfs get -H -p -o value used "$c")"
+done'
+
+PVC_JSON=$(kubectl --context="$CTX" get pvc -A -o json 2>/dev/null)
+ZB_JSON=$(kubectl --context="$CTX" get zfsbackups.zfs.openebs.io -A -o json 2>/dev/null)
+VS_JSON=$(kubectl --context="$CTX" get volumesnapshots -A -o json 2>/dev/null)
+
+copy_reasons() { # dataset mounted step destroyable -> reasons to keep it, empty if it can go
+  local c=$1 vol ts epoch pvc label done_since
+  [[ $c =~ ^$SAVED/([a-z0-9][a-z0-9.-]*)-([0-9]{14})$ ]] || { echo "unexpected-name"; return; }
+  vol=${BASH_REMATCH[1]%-undone}; ts=${BASH_REMATCH[2]}
+  epoch=$(date -u -d "${ts:0:8} ${ts:8:2}:${ts:10:2}:${ts:12:2}" +%s 2>/dev/null) || { echo "bad-date"; return; }
+  [ $((NOW - epoch)) -ge "$MIN_AGE" ] || printf 'younger-than-7-days '
+  [ "$2" = yes ] || printf 'volume-not-mounted(%s) ' "$2"
+  case "$3" in swapped|undone) ;; *) printf 'swap-state-%s ' "$3" ;; esac
+  [ "$4" = yes ] || printf 'something-depends-on-it '
+  pvc=$(jq -r --arg v "$vol" '.items[] | select(.spec.volumeName == $v) | .metadata.name' <<<"$PVC_JSON" 2>/dev/null)
+  [ -n "$pvc" ] || { printf 'no-PVC-found '; return; }
+  label=$(jq -r --arg v "$vol" '.items[] | select(.spec.volumeName == $v) | .metadata.labels["backup/retain"] // ""' <<<"$PVC_JSON")
+  [ -n "$label" ] || return 0      # not backed up by Velero, nothing to wait for
+  done_since=$(jq -r --arg v "$vol" --argjson t "$epoch" '[.items[] | select(.spec.volumeName == $v and .status == "Done"
+    and (.metadata.creationTimestamp | fromdate) > $t)] | length' <<<"$ZB_JSON" 2>/dev/null)
+  [ "${done_since:-0}" -gt 0 ] || printf 'no-Velero-backup-since '
+}
+
+echo
+echo "=========================== RESTORE LEFTOVERS ============================="
+for node in $NODES; do
+  [ "${HOST_OK[$node]:-no}" = yes ] || continue
+  while read -r c mnt step destroyable snaps used; do
+    [ -n "${c:-}" ] || continue
+    why=$(copy_reasons "$c" "$mnt" "$step" "$destroyable")
+    if [ -n "$why" ]; then act=KEEP; else act=DELETE-COPY; COPY_DEL+=("$node $c $snaps"); fi
+    printf '  %-12s %-10s %7s GiB  %s  %s\n' "$act" "$node" "$(gib "$used")" "$c" "$why"
+  done < <(ssh -n -o BatchMode=yes "$node" "$ZP; $COPY_SCAN" 2>/dev/null)
+done
+while read -r ns name created; do
+  [ -n "${ns:-}" ] || continue
+  if [ $((NOW - created)) -ge "$MIN_AGE" ]; then act=DELETE-SNAP; PRE_DEL+=("$ns $name"); why=""; else act=KEEP; why=younger-than-7-days; fi
+  printf '  %-12s %s/%s  %s\n' "$act" "$ns" "$name" "$why"
+done < <(jq -r '.items[] | select(.metadata.name | test("^pre-restore-.*-[0-9]+$"))
+  | "\(.metadata.namespace) \(.metadata.name) \(.metadata.creationTimestamp | fromdate)"' <<<"$VS_JSON" 2>/dev/null)
+echo "  would delete  : ${#COPY_DEL[@]} saved copies, ${#PRE_DEL[@]} pre-restore snapshots (undo is not possible afterwards)"
+echo "==========================================================================="
+
 if [ "$MODE" != apply ]; then
   echo
   echo "DRY RUN - nothing was modified. Re-run with --apply to execute."
@@ -237,6 +303,29 @@ for i in "${!PLAN_ACT[@]}"; do
   else
     echo "  ok        $vol (dataset + CR removed)"
   fi
+done
+
+del_vs() { # namespace name
+  if kubectl --context="$CTX" -n "$1" delete volumesnapshot "$2" --ignore-not-found --wait=false >/dev/null 2>&1; then
+    echo "  ok(snap)  $1/$2"
+  else
+    echo "  FAIL      volumesnapshot $1/$2"; FAIL=$((FAIL+1))
+  fi
+}
+for e in "${COPY_DEL[@]}"; do
+  read -r node c snaps <<<"$e"
+  # -r, never -R: it must fail if a clone depends on the copy
+  if ! ssh -n -o BatchMode=yes "$node" "$ZP; sudo -n zfs destroy -r '$c'"; then
+    echo "  FAIL      $c: zfs destroy failed, its snapshots are kept"; FAIL=$((FAIL+1)); continue
+  fi
+  echo "  destroyed $c"
+  while read -r ns name; do
+    [ -n "${ns:-}" ] && del_vs "$ns" "$name"
+  done < <(jq -r --arg s ",$snaps," '.items[] | select(.metadata.uid as $u | $s | contains(",snapshot-\($u),"))
+    | "\(.metadata.namespace) \(.metadata.name)"' <<<"$VS_JSON")
+done
+for e in "${PRE_DEL[@]}"; do
+  read -r ns name <<<"$e"; del_vs "$ns" "$name"
 done
 
 if [ ${#STUCK[@]} -gt 0 ]; then
