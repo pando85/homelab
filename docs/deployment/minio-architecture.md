@@ -209,7 +209,7 @@ Cluster
 
 | Vault Path | Instance | Keys |
 |------------|----------|------|
-| `/minio/users` | Internal | `rootUser`, `rootPassword`, `veleroPassword`, `kaniopPassword`, `<app>Password` |
+| `/minio/users` | Internal | `rootUser`, `rootPassword`, `veleroPassword`, `veleroReadPassword`, `kaniopPassword`, `<app>Password` |
 | `/s3-public/users` | Public | `rootUser`, `rootPassword`, `readestPassword`, `<app>Password` |
 | `/cross-backups/users` | Cross-backups | `rootUser`, `rootPassword`, `<app>Password` |
 
