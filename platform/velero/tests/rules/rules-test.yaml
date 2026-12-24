@@ -18,10 +18,10 @@ tests:
         values: '1x4799'
     promql_expr_test:
       - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
-        eval_time: 31h
+        eval_time: 35h
         exp_samples: []
       - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckMissing", alertstate="firing"})'
-        eval_time: 31h
+        eval_time: 35h
         exp_samples: []
   - name: "never succeeded"
     interval: 5m
@@ -34,7 +34,7 @@ tests:
         values: '1x4799'
     promql_expr_test:
       - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
-        eval_time: 33h
+        eval_time: 37h
         exp_samples:
           - labels: '{cronjob="velero-backup-check-records"}'
             value: 1
@@ -86,15 +86,15 @@ tests:
       - series: 'up{job="kube-state-metrics"}'
         values: '1x4799'
       - series: 'kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-records", pod="ksm"}'
-        values: '0x359 108000x359'
+        values: '0x407 122400x407'
       - series: 'kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-contents", pod="ksm"}'
         values: '0x2147 644400x1199'
     promql_expr_test:
       - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
-        eval_time: 30h
+        eval_time: 34h
         exp_samples: []
       - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
-        eval_time: 59h
+        eval_time: 68h
         exp_samples: []
       - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
         eval_time: 178h
@@ -116,10 +116,10 @@ tests:
         values: '36000x4799'
     promql_expr_test:
       - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
-        eval_time: 41h
+        eval_time: 45h
         exp_samples: []
       - expr: 'count by (cronjob, schedule) (ALERTS{alertname="VeleroBackupCheckStale", alertstate="firing"})'
-        eval_time: 43h
+        eval_time: 47h
         exp_samples:
           - labels: '{cronjob="velero-backup-check-records"}'
             value: 1

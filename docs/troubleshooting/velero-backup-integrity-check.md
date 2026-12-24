@@ -25,7 +25,7 @@ The clock only decides when a check starts looking. It reads nothing before all 
   single namespace do not count as that run, but they have to be finished too.
 - Every `ZFSBackup` of that run is final (`Done`, `Failed` or `Invalid`).
 
-It polls every minute for up to 5 hours, then fails. If a backup starts during the check, the check
+It polls every minute until 20:00 UTC (up to 10 hours for records, 8 for contents), then fails. If a backup starts during the check, the check
 starts over. A run that ended `PartiallyFailed` or `Failed` is a failed check, not a skipped one.
 
 ## Alerts
@@ -33,7 +33,7 @@ starts over. A run that ended `PartiallyFailed` or `Failed` is a failed check, n
 | Alert | Meaning |
 |---|---|
 | `KubeJobFailed` with `job_name` `velero-backup-check-*` | A check found a problem or could not finish. Generic rule for all namespaces, there is no second alert for it |
-| `VeleroBackupCheckStale` | No success in 32 hours (records) or 7.5 days (contents) and no failed Job explains it: it hangs, did not start or is suspended |
+| `VeleroBackupCheckStale` | No success in 36 hours (records) or 7.5 days (contents) and no failed Job explains it: it hangs, did not start or is suspended |
 | `VeleroBackupCheckMissing` | A CronJob is gone |
 | `VeleroNoSuccessfulBackup` | A schedule has no `Completed` backup in 8 days |
 

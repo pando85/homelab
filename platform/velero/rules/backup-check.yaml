@@ -11,7 +11,7 @@ groups:
               kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-records"}
               or on (namespace, cronjob)
               kube_cronjob_created{namespace="velero", cronjob="velero-backup-check-records"}
-            ) > 32 * 3600
+            ) > 36 * 3600
             or
             time() - max by (namespace, cronjob) (
               kube_cronjob_status_last_successful_time{namespace="velero", cronjob="velero-backup-check-contents"}

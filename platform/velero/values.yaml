@@ -10,16 +10,18 @@ backupCheck:
     retain-quaterly: 11
     retain-weekly: 0
   # All times in UTC, like the Velero schedules. gateTimeoutSeconds is how long a check waits for
-  # running backups before it fails, deadlineSeconds includes that wait.
+  # running backups before it fails, deadlineSeconds includes that wait. A Wednesday run with many
+  # fulls has taken 17 hours. Keep deadlines below 12 hours, KubeJobNotCompleted fires after that,
+  # and adjust rules/backup-check.yaml with them.
   records:
     schedule: "0 10 * * *"
-    gateTimeoutSeconds: 18000
-    deadlineSeconds: 21600
-    keepFailedSeconds: 108000
+    gateTimeoutSeconds: 36000
+    deadlineSeconds: 37800
+    keepFailedSeconds: 126000
   contents:
     # After the Wed 03:30 backup; the deadline ends before the Thu offsite copy (01:30 UTC).
     schedule: "0 12 * * 3"
-    gateTimeoutSeconds: 18000
+    gateTimeoutSeconds: 28800
     deadlineSeconds: 39600
     keepFailedSeconds: 644400
 
