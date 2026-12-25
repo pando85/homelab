@@ -215,3 +215,42 @@ roleRef:
   kind: ClusterRole
   name: hermes-agent-job-create
   apiGroup: rbac.authorization.k8s.io
+---
+# Cluster-wide maintenance operations for hermes-agent (PVC expansion, scaling, snapshot cleanup)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: hermes-agent-maintenance
+rules:
+  # PVC expansion (resize)
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["patch", "update"]
+  # Scale deployments and statefulsets
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale", "statefulsets/scale"]
+    verbs: ["patch", "update"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets"]
+    verbs: ["patch", "update"]
+  # Delete volumesnapshots (cleanup old snapshots)
+  - apiGroups: ["snapshot.storage.k8s.io"]
+    resources: ["volumesnapshots"]
+    verbs: ["delete"]
+  # Create pods for debugging (temporary debug pods)
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hermes-agent-maintenance
+subjects:
+  - kind: ServiceAccount
+    name: hermes-agent
+    namespace: hermes
+roleRef:
+  kind: ClusterRole
+  name: hermes-agent-maintenance
+  apiGroup: rbac.authorization.k8s.io
