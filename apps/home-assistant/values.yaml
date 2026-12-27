@@ -325,6 +325,13 @@ app-template:
       pod:
         restartPolicy: Never
         automountServiceAccountToken: false
+        # Override defaultPodOptions.securityContext to skip fsGroup: the cleanup script
+        # only reads/deletes files HA already created as uid 568, so it does not need group
+        # ownership changes. Without this override the kubelet traverses 20k+ files on every
+        # mount (VolumePermissionChangeInProgress), which takes longer than the job deadline.
+        securityContext:
+          runAsUser: 568
+          runAsGroup: 568
       containers:
         cleanup:
           image:
