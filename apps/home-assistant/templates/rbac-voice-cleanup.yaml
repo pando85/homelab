@@ -1,0 +1,26 @@
+# RBAC for voice-recordings-cleanup CronJob to exec into HA pod
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: home-assistant-voice-cleanup
+  labels:
+    app.kubernetes.io/component: voice-recordings-cleanup
+rules:
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: home-assistant-voice-cleanup
+  labels:
+    app.kubernetes.io/component: voice-recordings-cleanup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: home-assistant-voice-cleanup
+subjects:
+  - kind: ServiceAccount
+    name: home-assistant

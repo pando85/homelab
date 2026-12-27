@@ -307,9 +307,8 @@ app-template:
 
     # 90-day expiry and size guard for the voice audio that Home Assistant writes to the
     # home-assistant-voice-recordings volume (docs/voice-assistant/data-register.md). The ZFS
-    # volume is pinned to its node and `shared: yes` lets this pod mount it while Home Assistant
-    # runs. Runs as the Home Assistant user (defaultPodOptions), which owns the files.
-    # Logs counts and usage only, never paths or contents.
+    # volume is RWO and mounted by HA, so the cleanup runs via kubectl exec inside the HA pod
+    # to share the volume. Logs counts and usage only, never paths or contents.
     voice-recordings-cleanup:
       type: cronjob
       cronjob:
@@ -324,25 +323,26 @@ app-template:
         ttlSecondsAfterFinished: 604800
       pod:
         restartPolicy: Never
-        automountServiceAccountToken: false
-        # Override defaultPodOptions.securityContext to skip fsGroup: the cleanup script
-        # only reads/deletes files HA already created as uid 568, so it does not need group
-        # ownership changes. Without this override the kubelet traverses 20k+ files on every
-        # mount (VolumePermissionChangeInProgress), which takes longer than the job deadline.
-        securityContext:
-          runAsUser: 568
-          runAsGroup: 568
+        automountServiceAccountToken: true
       containers:
         cleanup:
           image:
-            # renovate: datasource=docker depName=busybox
-            repository: busybox
-            tag: 1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
+            # renovate: datasource=docker depName=bitnami/kubectl
+            repository: bitnami/kubectl
+            tag: "1.32"
           command:
+            - kubectl
+            - exec
+            - -n
+            - home-assistant
+            - home-assistant-hass-0
+            - -c
+            - hass
+            - --
             - sh
             - -ec
             - |
-              ROOT=/recordings
+              ROOT=/voice-recordings
               RETENTION_DAYS=90
               HIGH_PCT=90
               LOW_PCT=85
@@ -518,9 +518,6 @@ app-template:
         hass:
           hass:
             - path: /voice-recordings
-        voice-recordings-cleanup:
-          cleanup:
-            - path: /recordings
     configmap:
       enabled: true
       type: configMap
