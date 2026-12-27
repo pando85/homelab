@@ -327,9 +327,9 @@ app-template:
       containers:
         cleanup:
           image:
-            # renovate: datasource=docker depName=bitnami/kubectl
-            repository: bitnami/kubectl
-            tag: "1.32"
+            # renovate: datasource=docker depName=alpine/k8s
+            repository: alpine/k8s
+            tag: "1.31.6"
           command:
             - kubectl
             - exec
