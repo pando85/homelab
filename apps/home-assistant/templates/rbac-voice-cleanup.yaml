@@ -8,6 +8,9 @@ metadata:
     app.kubernetes.io/component: voice-recordings-cleanup
 rules:
   - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get"]
+  - apiGroups: [""]
     resources: ["pods/exec"]
     verbs: ["create"]
 ---
