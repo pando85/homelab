@@ -348,7 +348,11 @@ app-template:
               LOW_PCT=85
               [ -d "$ROOT" ] || { echo "missing $ROOT"; exit 1; }
               # 1. Age expiry: -mtime +89 matches files last written at least 90 full days ago.
-              n=$(find "$ROOT" -mindepth 1 -type f -mtime +$((RETENTION_DAYS - 1)) -print -delete | wc -l)
+              #    Iterate per subdirectory to avoid find hanging on full recursive traversal.
+              n=0
+              for dir in "$ROOT"/*/; do
+                [ -d "$dir" ] && n=$((n + $(find "$dir" -type f -mtime +$((RETENTION_DAYS - 1)) -print -delete 2>/dev/null | wc -l)))
+              done
               echo "expired files: $n"
               # 2. Size guard: above HIGH_PCT used, delete whole run directories (the parent of
               #    the WAV files), oldest last write first, until usage is back to LOW_PCT.
