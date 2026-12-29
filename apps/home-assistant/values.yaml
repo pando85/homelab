@@ -396,7 +396,22 @@ app-template:
               fi
               # 3. Prune empty directories untouched for an hour (Home Assistant recreates the
               #    parents for every run). Directories emptied by step 1 go on the next run.
-              n=$(find "$ROOT" -mindepth 1 -depth -type d -empty -mmin +60 -print -delete | wc -l)
+              #    Uses two-level iteration to avoid hanging on directories with 100k+ entries.
+              n=0
+              for dir1 in "$ROOT"/*/; do
+                [ -d "$dir1" ] || continue
+                for dir2 in "$dir1"*/; do
+                  [ -d "$dir2" ] || continue
+                  # Check if dir2 is empty and older than 60 minutes
+                  if find "$dir2" -maxdepth 0 -empty -mmin +60 2>/dev/null | grep -q .; then
+                    rmdir "$dir2" 2>/dev/null && n=$((n + 1))
+                  fi
+                done
+                # Check if dir1 is now empty
+                if find "$dir1" -maxdepth 0 -empty -mmin +60 2>/dev/null | grep -q .; then
+                  rmdir "$dir1" 2>/dev/null && n=$((n + 1))
+                fi
+              done
               echo "pruned empty dirs: $n"
           resources:
             requests:
