@@ -62,3 +62,13 @@ climate_actuation:
   # retired in the same change. Needs the service mode: live above (live token). Roll back by setting the
   # select to shadow (immediate), then deleting this key (base default shadow) and rolling out.
   mode: live
+
+dhw_control:
+  # The optimizer times forced DHW reheat (switch.aquarea_force_dhw_mode) into cheap hours, ADR-0012
+  # in pando85/home-energy-optimizer (base default shadow). The tank target stays with the unit's own
+  # 50 degC thermostat (comfort floor, never written). One-writer gate: writes nothing while
+  # input_boolean.appdaemon_dhw_enable is on; the legacy AppDaemon dhw_control was retired in #5026.
+  # Needs the service mode: live above. Roll back by setting mode: shadow (or deleting this key) and
+  # rolling out; immediate stop = the owner kill switch.
+  enabled: true
+  mode: live
