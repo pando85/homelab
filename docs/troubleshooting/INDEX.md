@@ -644,6 +644,12 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   delete CRs, clean S3 with `mc rm --recursive --force --versions`, then recreate schedule.
   See `docs/troubleshooting/kaniop-backup-system.md`
 
+- Kaniop < 0.27.2 rejects any `Kanidm.spec.storage` change ("spec.storage is immutable after
+  creation" — CRD CEL rule), so PVC resizes fail ArgoCD sync until timeout; 0.27.2 expands PVCs via
+  StatefulSet orphan-recreate (increases only, expansion-capable SC). After the recreate the CR
+  status can stay stale (`Progressing=True/ReplicaCreation`) up to 24h — cosmetic, 24h requeue, no
+  resync; don't kubectl-patch it. See `docs/troubleshooting/kaniop-storage-resize.md`
+
 - Kanidm supports neither dynamic client registration (DCR) nor client-id metadata documents
   (CIMD). Every OAuth client must be pre-registered in git via `KanidmOAuth2Client` and its
   `client_id` supplied to the client out of band; a native MCP client that falls through CIMD and
