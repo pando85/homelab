@@ -198,6 +198,10 @@ app-template:
       strategy: Recreate
       pod:
         automountServiceAccountToken: false
+        annotations:
+          # Roll the pod when the service config overrides change (the serve command reads them at
+          # startup only). The checksum is a SHA256 of the rendered ConfigMap.
+          checksum/config: '{{ include "battery-optimizer/templates/configmap.yaml" . | sha256sum }}'
       initContainers:
         fix-permissions: *fix-permissions
       containers:
