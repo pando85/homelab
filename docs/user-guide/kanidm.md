@@ -320,11 +320,22 @@ kanidm group account-policy auth-expiry idm_all_accounts 2592000
 
 ## Password minimum length
 
-Live setting, managed via CLI (not GitOps). Default policy applies to `idm_all_persons`;
-set to 8 on 2026-12-31 (server default was 15):
+Live setting, managed via CLI (not GitOps), but **upstream Kanidm enforces hardcoded
+NIST SP 800-63B floors that override the policy value** (`ResolvedAccountPolicy::fold_from`,
+`server/lib/src/idm/accountpolicy.rs`; constants in `libs/crypto/src/lib.rs`):
+
+- `credential-type-minimum: any` (password-only login allowed, the default): minimum is
+  clamped to **15** (`PW_SFA_MIN_LENGTH_NIST`) no matter what `password-minimum-length` says.
+- `credential-type-minimum: mfa` or stronger: floor is **10** (`PW_MFA_MIN_LENGTH`);
+  the policy can raise it but never lower it. **8 is not achievable on upstream Kanidm.**
+  Requiring MFA also breaks password-only login for affected accounts.
+
+Verified 2026-12-31 on server 1.12.4: setting 8 on `idm_all_persons` was accepted by the
+CLI but the reset UI still enforced 15. Passkeys have no password-length constraint.
 
 ```bash
-kanidm group account-policy password-minimum-length idm_all_persons 8
+kanidm group account-policy password-minimum-length idm_all_persons 15
+kanidm group account-policy credential-type-minimum idm_all_persons mfa  # lowers floor to 10, forces MFA
 ```
 
 The password badlist/quality check still rejects weak or common passwords regardless of length.
