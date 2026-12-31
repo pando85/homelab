@@ -34,6 +34,12 @@ metrics:
     enabled: true
     additionalLabels:
       release: monitoring
+    overrides:
+      # oauth2 controller p99 averages ~2s and regularly hits the 10s histogram ceiling;
+      # group controller also spikes to 10s. 2s threshold was too tight.
+      KaniopReconcileDurationHigh:
+        expr: >-
+          histogram_quantile(0.99, sum by(controller, le) (rate(kaniop_reconcile_duration_seconds_bucket[5m]))) > 10
   dashboards:
     enabled: true
     label: grafana_dashboard
