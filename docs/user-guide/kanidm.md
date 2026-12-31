@@ -331,7 +331,8 @@ NIST SP 800-63B floors that override the policy value** (`ResolvedAccountPolicy:
   Requiring MFA also breaks password-only login for affected accounts.
 
 Verified 2026-12-31 on server 1.12.4: setting 8 on `idm_all_persons` was accepted by the
-CLI but the reset UI still enforced 15. Passkeys have no password-length constraint.
+CLI but the reset UI still enforced 15. Reverted to default the same day; owner decision:
+keep 15 for password-only login, household users enroll passkeys (no length constraint).
 
 ```bash
 kanidm group account-policy password-minimum-length idm_all_persons 15
