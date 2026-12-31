@@ -318,6 +318,17 @@ kanidm service-account validity expire-at anonymous '2024-11-14T00:00:00+01:00'
 kanidm group account-policy auth-expiry idm_all_accounts 2592000
 ```
 
+## Password minimum length
+
+Live setting, managed via CLI (not GitOps). Default policy applies to `idm_all_persons`;
+set to 8 on 2026-12-31 (server default was 15):
+
+```bash
+kanidm group account-policy password-minimum-length idm_all_persons 8
+```
+
+The password badlist/quality check still rejects weak or common passwords regardless of length.
+
 ## Service account permissions to validate credentials
 
 ```bash
