@@ -1,0 +1,40 @@
+---
+- name: power-restore | Install the script
+  ansible.builtin.copy:
+    src: power-restore.py
+    dest: /usr/local/sbin/power-restore
+    owner: root
+    group: root
+    mode: "0755"
+  register: prepare_power_restore_script
+
+- name: power-restore | Install the systemd unit
+  ansible.builtin.copy:
+    src: power-restore.service
+    dest: /etc/systemd/system/power-restore.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: prepare_power_restore_unit
+
+# Not a handler: the read back below needs the unit to have run, and flush_handlers
+# would also run whatever else the role has pending.
+- name: power-restore | Enable and run the systemd unit
+  ansible.builtin.systemd_service:
+    name: power-restore.service
+    daemon_reload: true
+    enabled: true
+    state: "{{ 'restarted' if prepare_power_restore_script is changed or prepare_power_restore_unit is changed else 'started' }}"
+  when: not ansible_check_mode
+
+# Fails the run unless the register says "always on".
+- name: power-restore | Read the AC loss policy
+  ansible.builtin.command: /usr/local/sbin/power-restore --check
+  register: prepare_power_restore_status
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: power-restore | Report the AC loss policy
+  ansible.builtin.debug:
+    msg: "{{ prepare_power_restore_status.stdout }}"
+  when: not ansible_check_mode

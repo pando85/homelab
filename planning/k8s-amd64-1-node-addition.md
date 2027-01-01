@@ -317,6 +317,15 @@ clears in under a minute.
       repoint). The current root disk is a SATA SanDisk SD6SB1M-, ~550 MB/s.
 - [ ] **TODO-9.4** Find out why `enp2s0` negotiates **1000Mb/s** rather than 2.5 GbE — switch port,
       cable, or `r8169` link modes. Re-check before moving anything throughput-sensitive.
+- [ ] **TODO-9.5** Set *Restore AC Power Loss* to *Power On* in the BIOS setup, then **remove the
+      `power-restore` workaround**. It needs a screen: borrow the PiKVM from `prusik`, and do it together
+      with TODO-9.1, because a BIOS update resets the setup. Steps:
+      1. Change the BIOS setting and pass the unplug test in
+         [Power On When AC Returns](../docs/hardware/k8s-amd64-1.md#power-on-when-ac-returns) with
+         `power-restore.service` disabled.
+      2. Remove the unit and the script from the node (rollback steps in the same section).
+      3. Remove `prepare_power_restore_enabled`, `tasks/power-restore.yml` and `files/power-restore.*`
+         from the `prepare` role, the host variable, and that section of the docs.
 
 ## Verification Checklist
 

@@ -224,3 +224,9 @@
   when: ansible_host != "prusik-ipmi"
   tags:
     - apparmor
+
+- name: Power on when AC returns
+  import_tasks: power-restore.yml
+  when: prepare_power_restore_enabled
+  tags:
+    - power-restore

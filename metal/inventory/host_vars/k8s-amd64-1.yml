@@ -65,3 +65,7 @@ ci_runner_dirs:
     owner: "1001"
     group: "1001"
     mode: "0775"
+
+# Power on by itself when AC returns, without changing the BIOS setup
+# (docs/hardware/k8s-amd64-1.md#power-on-when-ac-returns).
+prepare_power_restore_enabled: true

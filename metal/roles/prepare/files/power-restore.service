@@ -1,0 +1,13 @@
+[Unit]
+Description=Power on when AC returns (AMD FCH AC power loss policy)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The firmware is assumed to reset the policy at boot, so it is set on every boot.
+ExecStart=/usr/local/sbin/power-restore
+# Set it again on the way down, in case something rewrote it while running.
+ExecStop=/usr/local/sbin/power-restore
+
+[Install]
+WantedBy=multi-user.target

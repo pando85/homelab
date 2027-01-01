@@ -55,3 +55,7 @@ prepare_domain: localdomain
 # existing nodes receive `search grigri` from DHCP. Set per host only when DHCP
 # does not provide it, otherwise short names such as `prusik` do not resolve.
 prepare_dns_search_domains: []
+
+# Set the AC power loss policy to "always on" at every boot and shutdown. Only for the
+# ASUS PN51-E1 (the script refuses other hardware); enable it per host.
+prepare_power_restore_enabled: false

@@ -70,6 +70,44 @@ limiting factor is likely the installed modules (one is a Crucial CT8G4SFS824A.C
 | hwmon3 | iwlwifi_1 | WiFi temperature |
 | hwmon4 | amdgpu | iGPU temperature |
 
+## Power On When AC Returns
+
+**Status: effect unverified** until the test below passes.
+
+The `power-restore.service` unit (Ansible, `prepare` role, enabled by
+`prepare_power_restore_enabled` in this host's `host_vars`) sets the FCH AC power loss policy to
+"always on" at every boot and again at shutdown, without touching the BIOS setup. The register is
+PM `0x5B`, reached through I/O ports `0xCD6`/`0xCD7`: it read `0x44` (stay off) before this
+change and is expected to read `0x55` once set. Bits 3:0 are written; bits 7:4 are the hardware's copy.
+Layout:
+[AMD Bolton Register Reference Guide](https://www.amd.com/content/dam/amd/en/documents/archived-tech-docs/programmer-references/51192_Bolton_FCH_RRG.pdf)
+(PM_Reg 5Bh, an older FCH) and
+[coreboot `pmlib.c`](https://github.com/coreboot/coreboot/blob/main/src/soc/amd/common/block/pm/pmlib.c).
+
+```bash
+cd metal && ANSIBLE_EXTRA_ARGS="-t power-restore --limit k8s-amd64-1" make prepare
+```
+
+**BIOS alternative:** set *Restore AC Power Loss* (APM / power management menu) to *Power On*. It
+needs a keyboard and screen on the node, and makes this unit unnecessary. This unit is a workaround until
+that is done: TODO-9.5 in `planning/k8s-amd64-1-node-addition.md`.
+
+**Test (the only proof):** shut the node down cleanly, unplug AC for 10 s, plug it back in. It must
+power on without anyone pressing the button. A reboot does not exercise this. A passing test does
+not cover a power cut without a shutdown; pull the plug on a running node to test that.
+
+**Rollback:** set `prepare_power_restore_enabled: false` (Ansible does not remove an installed
+unit), then on the node remove the script first, so that stopping the unit cannot set the policy
+again, and reboot. The firmware
+is expected to restore its own value (`0x44`), which is also unverified:
+
+```bash
+sudo rm /usr/local/sbin/power-restore
+sudo systemctl disable power-restore.service
+sudo rm /etc/systemd/system/power-restore.service
+sudo systemctl reboot
+```
+
 ## Verification Commands
 
 ```bash
