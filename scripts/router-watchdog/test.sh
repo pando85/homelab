@@ -348,6 +348,31 @@ s_conf_applies() {
     expect "exit codes" codes_are "1 4"
 }
 
+# The settings in use on the router, armed by the flag file as there.
+s_deployed_conf() {
+    cp "$HERE/watchdog.conf" "$T/persist/watchdog.conf"
+    : >"$T/persist/armed"
+    ARMED_FLAG=no
+    stub ping 'exit 2'
+    runs 14
+    expect "no reboot before 15 failures" no_reboot
+    stub ping 'exit 0'
+    run
+    stub ping 'exit 2'
+    runs 14
+    expect "one healthy run starts the count again" no_reboot
+    run
+    expect "rebooted at 15" count_is rc.reboot 1
+    sleep 1
+    rm -rf "$T/state"
+    mkdir "$T/state"
+    runs 15
+    expect "no second reboot in 24 h" count_is rc.reboot 1
+    expect "recorded" history_lines 1
+    m14="1 1 1 1 1 1 1 1 1 1 1 1 1 1"
+    expect "exit codes" codes_are "$m14 0 $m14 4 $m14 3"
+}
+
 SCENARIOS=$(sed -n 's/^s_\([a-z_]*\)() {$/\1/p' "$0")
 start=$(date +%s)
 for s in $SCENARIOS; do

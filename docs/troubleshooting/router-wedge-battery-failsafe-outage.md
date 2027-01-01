@@ -59,5 +59,5 @@ Unresolved:
   the [failsafe tests](../deployment/battery-optimizer.md#failsafe-test) are deferred by the owner, so the
   plug's trip and re-close are untested on the real battery.
 - [Fixes](../hardware/power-topology.md#proposed-improvements): plug firmware 1.2 is on the plug; the
-  [router watchdog](../network/router-watchdog.md) runs in log-only mode, not armed; the hourly router
+  [router watchdog](../network/router-watchdog.md) is armed; the hourly router
   log backup is on; the outside alert was rejected.

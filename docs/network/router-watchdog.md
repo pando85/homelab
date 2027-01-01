@@ -5,11 +5,15 @@ on the pfSense router every minute and reboots it when it has stopped working, a
 [outage of 2027-01-01](../troubleshooting/router-wedge-battery-failsafe-outage.md). It is installed by
 hand: pfSense is not managed in git. It only logs until it is armed.
 
-**Status:** installed on 2027-01-01 in log-only mode; the simulated failure below passed. Not armed.
+**Status:** installed and armed on 2027-01-01 with the conservative settings in
+[`watchdog.conf`](../../scripts/router-watchdog/watchdog.conf): 15 failed runs in a row (about 15 minutes) and
+at most one reboot in 24 h. The simulated failure passed in log-only mode; a real watchdog reboot has not
+happened yet.
 
 ## Detection
 
-A run fails when one of these holds. Five consecutive failed runs trigger the action.
+A run fails when one of these holds. Consecutive failed runs trigger the action: 15 as deployed, 5 by
+default. One healthy run starts the count again.
 
 | Signal | Fails when | Would it have caught 2027-01-01? |
 |--------|------------|----------------------------------|
@@ -23,17 +27,17 @@ reviewing the samples.
 Default targets are AP `limonero` (LAN), `cz-taw1b` and the Shelly EM (IoT VLAN). Never add the WAN,
 a server, the GS724T, AP `cerezo` or anything behind them: they can lose power on their own. All
 targets hang from the small switch on `igb1`. If it loses power the carrier check stops the reboot;
-if it stays powered but stops forwarding, the router reboots, at most twice a day.
+if it stays powered but stops forwarding, the router reboots, at most once a day.
 
 Checked on 2027-01-01: with the GS724T off all morning, the three targets still renewed their DHCP leases.
 They are not independent, though: `cz-taw1b` and the Shelly EM use the Wi-Fi of `limonero`. If `limonero`
 dies they should roam to `cerezo` (not tested); if they do not, the router reboots needlessly, at most
-twice a day.
+once a day.
 
 ## Action
 
-1. Record the reboot in `/cf/conf/router-watchdog/reboots`. No record means no reboot. At most two in
-   24 h.
+1. Record the reboot in `/cf/conf/router-watchdog/reboots`. No record means no reboot. At most
+   `MAX_REBOOTS` in 24 h (1 as deployed).
 2. Arm the FreeBSD software watchdog (`watchdog -t 512`), so the kernel resets even if nothing below
    finishes.
 3. Save diagnostics to `/cf/conf/router-watchdog/diag-*.txt` (last five), including kernel stacks.
@@ -76,8 +80,8 @@ After every upgrade or restore, check that the script and the cron job are still
 
 ## Test in log-only mode
 
-Point it at two unused addresses, wait seven minutes, then remove the file (this removes any other
-setting in it):
+**Disarm first** (`rm /cf/conf/router-watchdog/armed`), or this reboots the router. Point it at two unused
+addresses, wait seven minutes, then restore the deployed settings and arm it again (see [Arm](#arm)):
 
 ```sh
 ssh pfsense.grigri 'mkdir -p /cf/conf/router-watchdog
@@ -94,7 +98,16 @@ UI. `watchdog -t 0` cancels it before it fires.
 
 ## Arm
 
-After two weeks, check for false alarms:
+Copy the deployed settings, then create the flag. Nothing reboots at that moment:
+
+```sh
+ssh pfsense.grigri 'mkdir -p /cf/conf/router-watchdog && cat > /cf/conf/router-watchdog/watchdog.conf' \
+  < scripts/router-watchdog/watchdog.conf
+ssh pfsense.grigri 'touch /cf/conf/router-watchdog/armed'   # disarm: rm the file
+```
+
+Review false alarms and the forwarded-packet samples from time to time, first around 2027-01-15, and then
+decide on `FWD_MIN`:
 
 ```sh
 ssh pfsense.grigri 'cat /cf/conf/router-watchdog/events.log
@@ -102,15 +115,12 @@ ssh pfsense.grigri 'cat /cf/conf/router-watchdog/events.log
   sort -k2n /var/run/router-watchdog/fwd.log | head'
 ```
 
-The forwarded-packet samples and the system log are on the RAM disk and start again at each boot. Then:
-
-```sh
-ssh pfsense.grigri 'mkdir -p /cf/conf/router-watchdog && touch /cf/conf/router-watchdog/armed'   # disarm: rm the file
-```
+The forwarded-packet samples and the system log are on the RAM disk and start again at each boot.
 
 ## Maintenance
 
-Before a pfSense upgrade or any work that stops routing or cuts the targets:
+Before a pfSense upgrade, or any work that stops routing or cuts the targets, such as unplugging AP
+`limonero` or the small switch (not needed for the servers or the GS724T):
 
 ```sh
 ssh pfsense.grigri 'mkdir -p /cf/conf/router-watchdog && touch /cf/conf/router-watchdog/disabled'   # afterwards: rm the file

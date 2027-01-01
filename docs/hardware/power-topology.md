@@ -192,8 +192,8 @@ Settings > Periodic Logs Backup = 1 hour. It preserves evidence and prevents not
 - **Cost:** about 155 MB written per day.
 - **Limits:** a single copy, overwritten each hour. Firewall logs rotate after roughly 8 h at the current
   rate.
-- **Complement:** the [router watchdog](#6-router-watchdog) in log-only mode saves diagnostics to
-  `/cf/conf` about 5 minutes into a hang.
+- **Complement:** the [router watchdog](#6-router-watchdog) saves diagnostics to `/cf/conf` about 15
+  minutes into a hang, before it reboots.
 - **Git or manual:** manual, in the pfSense web UI.
 - **Verify:** within an hour of saving, the timestamp is less than 1 h old and the archive lists:
 
@@ -205,8 +205,8 @@ Settings > Periodic Logs Backup = 1 hour. It preserves evidence and prevents not
 
 ### 6. Router watchdog
 
-**Installed in log-only mode on 2027-01-01, not armed.** Until it is armed it saves diagnostics of a
-wedged router but does not reboot it. See
+**Installed and armed on 2027-01-01**, with conservative settings: it reboots a wedged router after about
+15 minutes of failures, at most once in 24 h. See
 [Router watchdog](../network/router-watchdog.md).
 
 ## To confirm
