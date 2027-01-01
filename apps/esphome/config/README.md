@@ -337,7 +337,7 @@ each ESPHome device by the hostname stored in its config entry (`/config/.storag
    `{"handler":"esphome","context":{"source":"reconfigure","entry_id":"<id>"}}`, then
    `{"host":"<new>.iot.grigri","port":6053}`, then `{"noise_psk":"<home_assistant_api_key>"}` from
    `secrets.yaml`). The abort reason `already_configured_updates` means the host was updated.
-   For the battery plug this is urgent: its failsafe cuts the battery's AC after 5 minutes without HA.
+   For the battery plug this is urgent: without HA its failsafe cuts the battery's AC while the battery is active.
 3. `git mv` the YAML, change `device_name`, `friendly_name`, `project_name`, then flash (above). HA
    accepts the new name because it matches the device by MAC (`format_mac`), and updates
    `device_name` in the entry.
@@ -497,8 +497,8 @@ variable persisted to flash. Daily energy is tracked via `total_daily_energy`. R
 60mA are zeroed to suppress standby noise. Relay defaults to off on power loss.
 
 `smart-plug-v2-battery.yaml` feeds the house battery's AC input and adds a device-scoped
-**battery AC failsafe** on top of the package: after 5 minutes without a Home Assistant API client
-(state subscribers only) the relay turns off, and it turns back on when Home Assistant reconnects,
-only if the failsafe turned it off (a `restore_value` global remembers that across reboots). Its
-relay uses `RESTORE_DEFAULT_ON`. Runbook:
+**battery AC failsafe** on top of the package: without a Home Assistant API client (state subscribers
+only) and with a plug power only an active battery draws, the relay turns off for 15 minutes, at most
+three times per outage, and always turns back on by itself. Its relay uses `RESTORE_DEFAULT_ON`.
+Runbook:
 [`docs/deployment/battery-optimizer.md`](../../../docs/deployment/battery-optimizer.md#esphome-ac-failsafe).

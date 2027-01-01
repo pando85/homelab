@@ -364,112 +364,132 @@ in `ContainerCreating`. The kill switch is off at that point, so nothing reaches
 
 ### ESPHome AC failsafe
 
-**Deadlock risk:** the relay closes again only when HA returns, so if HA depends on the backup port, a trip
-can end with an empty battery ([2027-01-01 outage](../troubleshooting/router-wedge-battery-failsafe-outage.md)).
-
 The battery holds its last charge or discharge command while Home Assistant is down (commissioning
 test: outages of 23 s to 10.5 minutes, no device timeout). The watchdog and the service's safe idle
 both need HA, so the battery's AC plug (Athom Smart Plug V2 "Battery",
 `switch.smart_plug_v2_battery`) carries a failsafe in its own device file. The shared
-`packages/smart-plug-v2.yaml` is unchanged:
+`packages/smart-plug-v2.yaml` is unchanged.
 
-- after **5 minutes** without a Home Assistant API client (`api.connected` with
-  `state_subscription_only`, so a log viewer does not count; checked every 10 s), the relay turns
-  **off**. The battery then only powers its backup port and stops charging or discharging to the house;
-- when HA reconnects, the relay turns back **on**, only if the failsafe turned it off. A global with
-  `restore_value` remembers that across reboots; any relay turn-on clears it. A relay the owner switched
-  off stays off;
-- `relay_restore_mode: RESTORE_DEFAULT_ON`: a reboot or OTA restores the last state, and ON when
-  nothing was saved. A failsafe OFF is restored as OFF and switched on again when HA returns;
-- ESPHome's own `api` `reboot_timeout` (default 15 min) reboots the plug during a long HA outage. The
-  relay stays off through it.
+An open relay leaves the backup port on the battery alone, so the failsafe must not open it for an
+idle battery and must close it again by itself: the previous firmware did neither, which caused the
+[2027-01-01 outage](../troubleshooting/router-wedge-battery-failsafe-outage.md).
 
-It also trips on a Wi-Fi loss of 5 minutes. When the AC comes back the inverter goes back to Bypass,
-and the optimizer holds safe idle while Omnibattery is not `balanced`. A servers-only
-outage does not show as `backup_mode`; this is not yet verified (see the backup port section below).
+**This section describes the firmware in git. It is not on the plug until it is flashed and the
+[tests](#failsafe-test) pass; keep the servers off the backup port until then.**
+
+- The relay turns **off** when all of these hold (checked every 10 s):
+  - no Home Assistant state subscriber for **5 minutes** (a log viewer does not count). A router or
+    Wi-Fi loss looks the same;
+  - plug power above **600 W** for **3 minutes** (60 s averages);
+  - the relay has been on for **15 minutes**;
+  - fewer than **3 trips** since HA was last seen.
+- It turns back **on** after **15 minutes**, at any plug boot or power return during a trip, and when
+  HA reconnects. Neither HA nor the network is needed.
+- A relay the owner switched off stays off. During a trip the relay is already off: the button (or the
+  plug's web page) turns it on and ends the trip; press twice to keep it off.
+- `relay_restore_mode: RESTORE_DEFAULT_ON`: a reboot restores the last state, ON when nothing was
+  saved. The trip flag and trip count are saved to flash (at most 1 minute late).
+- The plug's `api` `reboot_timeout` is **6 h** (ESPHome's default is 15 min), so a long outage does not
+  keep rebooting it.
+
+The limits are `failsafe_*` substitutions in `smart-plug-v2-battery.yaml`.
+
+**What the plug can see.** Its meter is unsigned and reads about `|backup load - battery grid power|`
+(Prometheus: idle, plug = backup load; charging, load + charge; discharging, discharge - load). With
+the servers on the backup port the load is 210-370 W, and the idle plug power was above 600 W in 4 of
+44037 one-minute samples over 60 days, none consecutive. Above 600 W therefore means a charge above
+about 250-400 W or a discharge above about 800-1000 W.
+
+| Held command with HA gone | What the failsafe does | What ends it |
+|---------------------------|------------------------|--------------|
+| Idle (Bypass) | Nothing, forever | - |
+| Charge above ~350 W | 3 off periods of 15 min, then stays on | Full battery. From 20 %: about 4.1 kWh, 1.7 h of charging at 2500 W, 8 h at 533 W |
+| Charge below ~300 W | Nothing | Full battery: 14 h at 300 W, longer below |
+| Discharge above ~1000 W | 3 off periods of 15 min, then stays on | The battery's discharge cutoff (not verified for a forced discharge) |
+| Discharge below ~800 W | Nothing; 2 x backup load reads as idle | Same. Opening the relay cannot stop a discharge into the backup port anyway |
+
+Limits of the battery itself:
+
+- **Charge:** the 95 % `number.venus_charging_cutoff_capacity` did **not** stop a held command on
+  2026-11-11 ([backup port incident](../troubleshooting/home-assistant-omnibattery.md#incident-of-2026-11-11):
+  20 to 100 % at 533 W). The BMS stops it at 100 % (inferred).
+- **Discharge:** whether a forced discharge stops at the 20 % cutoff is not verified. The backup port
+  keeps drawing below it (inferred from the 2027-01-01 outage). Whether an empty battery still passes
+  the grid through to the backup port is not verified either.
+- **Contracted power (about 5 kW):** a held charge of up to 2500 W plus the house load can exceed it and
+  the meter cuts instantly. Nothing can prevent that in the first 5 minutes, nor after the third trip:
+  the plug cannot see the house load.
+
+**Worst case for the backup port.** At most 15 minutes off in one go and 45 minutes per HA absence:
+225 Wh at 300 W (4.4 % of the 5.12 kWh), 278 Wh at 370 W. From the 20 % floor that ends above 14 %.
+If HA keeps coming and going, each return grants 3 new trips, but the relay is on for at least 15
+minutes before each one, so it is never off more than half of the time.
+
+**Keep the backup load below the threshold.** A load above 600 W would look like an active battery:
+3 trips of an idle battery, then the relay stays on. Raise `failsafe_power_w` before adding load.
+
+**Not verified:** whether the battery resumes a held command when AC returns. If it does not, there is
+one trip; if it does, there are three. Record the answer from the [tests](#failsafe-test).
 
 **Flashing.** Pushing changes only the ConfigMap that the ESPHome dashboard reads (Reloader restarts the
 `esphome` pod); the plug keeps its old firmware until it is flashed over OTA. Either use the dashboard at
-`esphome.internal.grigri.cloud` (`smart-plug-v2-battery` -> Install -> Wirelessly), or flash from
-`apps/esphome/config` (see its `README.md`):
+`esphome.internal.grigri.cloud` (`smart-plug-v2-battery` -> Install -> Wirelessly), or from a checkout
+that has the committed change:
 
 ```bash
 cd apps/esphome/config
-make requirements
-KUBE_CONTEXT=grigri make secrets
-make smart-plug-v2-battery.yaml   # esphome run: compile + OTA
+make flash-device DEVICE=smart-plug-v2-battery
 ```
 
-The plug reboots once (a few seconds) and restores the relay ON. The failsafe firmware has been on
-the plug since 2026-11-03 (ESPHome 2026.10.1) and passed the hardware
-[test](#failsafe-test) on 2026-11-04. Flash while the
-battery is idle (direction switches off), then check `switch.smart_plug_v2_battery` is on.
-
-**Known limit.** A manual relay ON (HA or the plug's button) during a long HA absence is undone within
-10 s: the absence counter is only reset by an HA reconnect or a reboot, not by a manual turn-on. To
-force AC while HA stays down, power-cycle the plug, then press the button (5 more minutes of grace).
-Fix candidate: let a manual turn-on suspend the failsafe until HA reconnects.
-
-**Servers on the backup port.** Since 2026-11-03 the backup port feeds the servers (~250 W) that host
-Home Assistant. A trip makes them run from the battery: at 50 % SOC that is roughly 8 h before the
-battery's own cutoff. An HA outage longer than that drains the battery and stops the servers; the
-plug then has to be switched on by hand (power-cycle + button).
+Flash while the battery is idle (kill switch off) and SOC is above 30 %, then check
+`switch.smart_plug_v2_battery` is on.
 
 #### Failsafe test
 
-Passed on the flashed firmware on 2026-11-04 (see the result below). Repeat it after any change to the
-failsafe or the plug's firmware. It takes ~15 minutes and Home Assistant is really stopped for ~6
-minutes. The servers switch to battery power for the switchover and back, the same switchover the
-commissioning test passed with the TV (max ping gap 0.22 s).
+Not yet run on this firmware. Run it after any change to the failsafe or the plug's firmware, and
+**before the servers and the switch go back to the backup port**. It takes about 2 hours.
 
 Preconditions:
 
-- SOC above 30 %, battery in Bypass, Omnibattery `balanced`, the servers (about 240 W) on the backup port;
-  the status must be `balanced` in Bypass.
-- Kill switch `input_boolean.battery_optimizer_live` **off** (both direction switches off), so the
-  optimizer does not chase the battery while it is islanded. Note the time; turn it back on at the end.
-- A second way to reach the plug if HA misbehaves: the relay button, and the ESPHome logs from a
-  workstation (`apps/esphome/config`: `KUBE_CONTEXT=grigri make secrets`, then
-  `make logs FILE=smart-plug-v2-battery.yaml`; a log subscription is not a state subscriber, so it does
-  not keep the relay on). Delete `secrets.yaml` afterwards.
-- The Kubernetes API must stay reachable from the workstation: the servers host HA and the cluster.
-  Do not run it if a server reboot would be a problem.
+- Servers and GS724T **not** on the backup port. Put a non-critical stand-in load of about 250 W on it
+  (a lamp or a resistive heater), so the switchover and the plug readings match the real case.
+- SOC 40-70 %, battery in Bypass, Omnibattery `balanced`. Kill switch
+  `input_boolean.battery_optimizer_live` **off**; turn it on again at the end.
+- No large appliances or heat-pump hot water during the charge test (contracted power).
+- Plug logs running from a workstation (`apps/esphome/config`:
+  `make device-logs DEVICE=smart-plug-v2-battery`; a log subscription does not count as HA).
+- The relay button within reach.
 
-Steps (T = the moment HA is gone; the scaling only with the owner's explicit go):
+"HA gone" means stopped for real, following
+[Stopping Home Assistant under ArgoCD](../troubleshooting/stop-home-assistant-under-argocd.md); restore
+it the same way. T = the moment the plug loses the HA connection.
 
-1. Start the ESPHome logs and note `switch.smart_plug_v2_battery` = on, `sensor.venus_inverter_state`
-   = Bypass, `sensor.venus_ac_offgrid_power` ≈ servers' load.
-2. **Stop HA for real**, following
-   [Stopping Home Assistant under ArgoCD](../troubleshooting/stop-home-assistant-under-argocd.md): scale
-   `argocd/argocd-repo-server` to 0 first, then `home-assistant/home-assistant-hass` to 0. **T:** the
-   pod is gone and the plug logs the lost API connection (`Reading failed CONNECTION_CLOSED`). Lighter
-   alternative: Settings → Devices & services → ESPHome → `smart-plug-v2-battery-9d9516` → ⋮ →
-   **Disable** drops only the plug's API connection and leaves HA running.
-3. **~T+5:00:** the log shows `Battery failsafe: no Home Assistant for 5 min, relay OFF`. Within
-   seconds the battery reports `Backup Mode` (Omnibattery keeps polling it over Modbus) and the servers
-   keep running (check the Kubernetes API or a ping).
-4. **T+6:** restore HA first, then `argocd-repo-server` (same doc). Within ~10 s
-   of the HA API reconnect the log shows `Battery failsafe: Home Assistant is back, relay ON`; the
-   switch is on in HA and the inverter returns to Bypass within 5–33 s. The `home-assistant` app shows
-   sync Unknown until Argo's next refresh (about 3 min); a hard refresh clears it.
-5. Manual-off check: with HA connected, turn `switch.smart_plug_v2_battery` off, wait 30 s: it must
-   stay off (the failsafe only restores what it turned off). Turn it on again; the battery returns to
-   Bypass.
-6. Turn the kill switch back on and check the optimizer takes control at the next 15-minute slot.
+**Held command** (tests 2, 3 and 5): with the relay on for at least 15 minutes, put Omnibattery in
+manual mode and set `select.venus_force_mode` and `number.venus_set_charge_power` (or
+`..._set_discharge_power`), with that direction's *Allow* switch on. Check that
+`sensor.venus_ac_power` and the plug power follow **before** stopping HA (this procedure is not yet
+verified). If the command ends when HA stops, repeat with HA running and only the plug's ESPHome config
+entry **disabled** (Settings -> Devices & services -> ESPHome), and record that. Afterwards set the
+power to 0, the force mode to None and manual mode off.
 
-Pass: relay off at about T+5:00 (up to ~10 s early, see the result), back on within 20 s of the HA
-reconnect, manual off respected, servers never lost power. Fail or abort:
+| # | Test | Expected | Abort |
+|---|------|----------|-------|
+| 1 | Battery idle, HA gone for 30 min | Relay stays on, inverter stays Bypass, no `Battery failsafe` log | Relay turns off: restore HA, press the button |
+| 2 | Charge 1000 W (plug about 1250 W), HA gone for 40 min | `relay OFF (trip 1)` at about T+5:00, stand-in stays on; `off time over, relay ON` 15 min later with HA still gone. Note whether the charge resumes; if it does, trip 2 comes 15 min after that | Relay still on at T+7:00, or still off 16 min after a trip, or the stand-in goes dark: press the button, restore HA |
+| 3 | Discharge 1200 W (plug about 950 W), HA gone for 25 min | As test 2 | As test 2. Also restore HA if SOC reaches 25 % |
+| 3b | Optional: discharge 500 W (plug about 250 W), HA gone for 15 min | No trip (known blind spot) | SOC reaches 25 %: restore HA |
+| 4a | Router/Wi-Fi gone, idle: block the plug's Wi-Fi client in UniFi for 20 min, HA running | Inverter stays Bypass; after unblocking, uptime shows no reboot | Inverter reports Backup Mode: unblock |
+| 4b | Same while charging 1000 W, 25 min | Inverter in Backup Mode about 5 min after the block and back in Bypass 15 min later, **still blocked** | Still Backup Mode 22 min after the block: unblock; if the plug does not return, press the button |
+| 5a | Charging, HA gone: 2-10 min after trip 1, unplug the plug from the wall for 30 s and plug it in | Relay on within 1 min of plugging in (inverter leaves Backup Mode); no new trip for 15 min | Relay still off 2 min after: press the button |
+| 5b | Idle, HA gone: press the button (relay off), wait 20 min, unplug and replug the plug | Relay stays off throughout; press to turn on | Relay turns on by itself: record it, do not deploy |
 
-- relay still on at T+6:00: the failsafe does not trip (likely `api.connected` still sees a state
-  subscriber). Restore HA and treat the battery as unprotected against HA outages until fixed;
-- relay not back on 1 minute after HA is back: turn it on from HA; if HA cannot reach the plug, press
-  the button once;
-- any server reboots during the switchover: put the servers back on mains and stop using the backup
-  port until the switchover is understood.
+Also with HA connected: turn `switch.smart_plug_v2_battery` off for 30 s; it must stay off. Turn it on.
 
-Record the timings in this section and in the regime log of the optimizer repo.
+Pass: every row as expected. Only then move the servers back to the backup port. If any row fails, they
+stay off it. Record the timings, whether a held command resumes, and this firmware's version here and in
+the regime log of the optimizer repo.
 
-**Result 2026-11-04: PASS** (HA really stopped, repo-server scaled to 0 as above; kill switch off
+**Result 2026-11-04: PASS** of the **previous** firmware (trip on HA absence alone; HA really stopped, repo-server scaled to 0 as above; kill switch off
 08:29:35, SOC 45 %, backup-port load ~220 W):
 
 | Event | Time (UTC) | Timing |
@@ -501,7 +521,7 @@ Preconditions (owner):
 - The HA helpers and the watchdog are deployed. Pushing them restarts Home Assistant through Reloader,
   so check the Shelly `GET /cit/d` first (see the CoIoT note above). In Developer tools, check that the
   three entity IDs exist without a `_2` suffix and that the kill switch is **off**.
-- The ESPHome failsafe is flashed and tested (passed 2026-11-04).
+- The ESPHome failsafe is flashed and [tested](#failsafe-test).
 - Omnibattery: competing strategies off
   ([configuration](#device-facts-and-omnibattery-configuration)); the PD controller stays on `balanced`
   (`number.omnibattery_pd_controller_max_power_change` 800 W; an earlier version of this page asked

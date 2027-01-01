@@ -2,28 +2,75 @@ substitutions:
   device_name: "smart-plug-v2-battery"
   friendly_name: "Smart Plug V2 Battery"
   project_name: "athom.smart-plug-v2-battery"
-  project_version: "1.1"
+  project_version: "1.2"
   # This plug feeds the house battery's AC input (see the failsafe below). Restore the last state
   # after a reboot or OTA, and default to ON when nothing was saved, so a reboot never leaves the
-  # battery without AC by accident. A failsafe OFF is saved and restored as OFF.
+  # battery without AC by accident. A failsafe OFF is restored as OFF and closed again at boot.
   relay_restore_mode: RESTORE_DEFAULT_ON
+  # Failsafe limits. The power threshold must stay above the largest backup port load (370 W seen
+  # with the servers on it) and the trips times the off time well inside the battery's reserve.
+  failsafe_power_w: "600"
+  failsafe_ha_absent_s: "300"
+  failsafe_over_power_s: "180"
+  failsafe_off_s: "900"
+  failsafe_min_on_s: "900"
+  failsafe_max_trips: "3"
 
 packages:
   connection: !include ./packages/connection.yaml
   smart-plug-v2: !include ./packages/smart-plug-v2.yaml
 
 # Battery AC failsafe (this plug only). The battery holds its last charge or discharge command when
-# Home Assistant is gone, so after 5 minutes without a Home Assistant API client (state
-# subscribers only: a log viewer does not count) the relay turns OFF. The battery then only powers
-# its backup port and stops charging or discharging to the house. When Home Assistant reconnects
-# the relay turns back ON, but only if the failsafe turned it off: a relay the owner switched off
-# stays off. Runbook: docs/deployment/battery-optimizer.md#esphome-ac-failsafe.
+# Home Assistant is gone. The relay is also the only mains feed of the backup port, so an open relay
+# drains the battery: every trip ends by itself, without Home Assistant or a network.
+# The relay opens only with no Home Assistant state subscriber (a log viewer does not count) AND a
+# plug power only an active battery can draw. The meter is unsigned and reads about
+# |backup load - battery grid port power|, so an idle battery reads as the backup load, and a
+# charge or discharge below the threshold is not detected (the battery's own limits bound it).
+# It re-closes after failsafe_off_s, at boot, and when Home Assistant returns; at most
+# failsafe_max_trips times per absence. A relay the owner switched off stays off.
+# Runbook: docs/deployment/battery-optimizer.md#esphome-ac-failsafe.
+esphome:
+  on_boot:
+    priority: -100
+    then:
+      - if:
+          condition:
+            lambda: return id(battery_failsafe_tripped);
+          then:
+            - logger.log:
+                level: WARN
+                format: "Battery failsafe: rebooted during a trip, relay ON"
+            - switch.turn_on: relay
+
+# The default (15 min without an API client) would reboot the plug all through a long outage and
+# restart the counters. wifi.reboot_timeout (24h) still applies.
+api:
+  reboot_timeout: 6h
+
 globals:
   - id: battery_failsafe_tripped
     type: bool
     restore_value: yes
     initial_value: "false"
+  # Trips since Home Assistant was last seen. Saved, so a reboot does not grant new ones.
+  - id: battery_failsafe_trips
+    type: int
+    restore_value: yes
+    initial_value: "0"
   - id: battery_failsafe_ha_absent_s
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: battery_failsafe_over_power_s
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: battery_failsafe_on_s
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: battery_failsafe_off_s
     type: uint32_t
     restore_value: no
     initial_value: "0"
@@ -34,6 +81,9 @@ switch:
       - globals.set:
           id: battery_failsafe_tripped
           value: "false"
+      - globals.set:
+          id: battery_failsafe_on_s
+          value: "0"
 
 interval:
   - interval: 10s
@@ -46,6 +96,9 @@ interval:
             - globals.set:
                 id: battery_failsafe_ha_absent_s
                 value: "0"
+            - globals.set:
+                id: battery_failsafe_trips
+                value: "0"
             - if:
                 condition:
                   lambda: return id(battery_failsafe_tripped);
@@ -56,16 +109,34 @@ interval:
                   - switch.turn_on: relay
           else:
             - lambda: id(battery_failsafe_ha_absent_s) += 10;
-            - if:
-                condition:
-                  and:
-                    - lambda: return id(battery_failsafe_ha_absent_s) >= 300;
-                    - switch.is_on: relay
-                then:
-                  - logger.log:
-                      level: WARN
-                      format: "Battery failsafe: no Home Assistant for 5 min, relay OFF"
-                  - switch.turn_off: relay
-                  - globals.set:
-                      id: battery_failsafe_tripped
-                      value: "true"
+      - lambda: |-
+          const float power = id(power_sensor).state;  // 60 s average, NaN until the first one
+          if (id(relay).state) {
+            id(battery_failsafe_on_s) += 10;
+            if (power > ${failsafe_power_w}) {
+              id(battery_failsafe_over_power_s) += 10;
+            } else {
+              id(battery_failsafe_over_power_s) = 0;
+            }
+            if (id(battery_failsafe_ha_absent_s) >= ${failsafe_ha_absent_s} &&
+                id(battery_failsafe_over_power_s) >= ${failsafe_over_power_s} &&
+                id(battery_failsafe_on_s) >= ${failsafe_min_on_s} &&
+                id(battery_failsafe_trips) < ${failsafe_max_trips}) {
+              id(battery_failsafe_tripped) = true;
+              id(battery_failsafe_trips) += 1;
+              id(battery_failsafe_off_s) = 0;
+              ESP_LOGW("failsafe", "Battery failsafe: no Home Assistant and %.0f W, relay OFF (trip %d)",
+                       power, id(battery_failsafe_trips));
+              id(relay).turn_off();
+            }
+          } else {
+            id(battery_failsafe_over_power_s) = 0;
+            if (id(battery_failsafe_tripped)) {
+              id(battery_failsafe_off_s) += 10;
+              if (id(battery_failsafe_off_s) >= ${failsafe_off_s}) {
+                ESP_LOGW("failsafe", "Battery failsafe: off time over, relay ON (%d trips used)",
+                         id(battery_failsafe_trips));
+                id(relay).turn_on();
+              }
+            }
+          }
