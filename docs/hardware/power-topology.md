@@ -23,14 +23,14 @@ half in between, the servers and the GS724T ran from another outlet.
 flowchart TD
     grid["Grid"] --> meter["Smart meter<br/>cuts on over-consumption"]
     meter --> panel["Electrical panel"]
-    panel --> iot["IoT breaker<br/>C20"]
+    panel --> iot["IoT breaker<br/>C10"]
     iot --> ont["Fibre ONT"]
     iot --> router["Router (pfSense)"]
     iot --> usw["Small switch"]
     iot --> limonero["AP limonero"]
-    panel --> aero["Aerotherm breaker<br/>C20"]
+    panel --> aero["Aerotherm breaker<br/>C25"]
     aero --> taw["cz-taw1b<br/>heat pump controller"]
-    panel --> sock["Sockets breaker<br/>C25"]
+    panel --> sock["Sockets breaker<br/>C20"]
     sock --> home["All the sockets<br/>in the house"]
     sock --> plug["Smart plug 'Battery'"]
     plug --> venus["Marstek Venus battery<br/>~5.12 kWh"]
@@ -42,11 +42,11 @@ flowchart TD
     eps --> cerezo["AP cerezo"]
 ```
 
-Breaker ratings are from the owner's memory. The battery shares the sockets breaker with every socket in the
-house, so a fault at any socket also cuts the battery's input. Overload is less likely: at 240 V, C25 carries
-about 6 kW, above the contracted power (about 5 kW), and the battery charging at 2.5 kW plus the servers
-draws about 11.5 A, which leaves about 13 A for the rest. C25 is high for a general sockets circuit (usually
-C16 with 2.5 mm² cable): it is only right if the cable is thick enough, normally 6 mm². Not checked.
+Breaker ratings are as given by the owner. The battery shares the sockets breaker with every socket in the
+house, so a fault or an overload at any socket also cuts the battery's input. At 240 V, C20 carries about
+4.8 kW. The battery charging at 2.5 kW plus the servers draws about 11.5 A, which leaves about 8.5 A (2 kW)
+for the other sockets: a heater during a full-power charge reaches the limit. General sockets circuits
+usually have C16 with 2.5 mm² cable; C20 normally needs 4 mm². The cable has not been checked.
 
 "Circuit 1" in other pages is an energy-metering group (everything that is not on the
 second Shelly EM channel), not a breaker, see
@@ -193,8 +193,7 @@ Settings > Periodic Logs Backup = 1 hour. It preserves evidence and prevents not
 
 Only the owner can check these, at the panel or at the device. All are currently **unknown**.
 
-1. The sockets breaker's rating on its label, and the cross-section of the cable behind it (an electrician's
-   check). Any other breakers.
+1. The cross-section of the cable behind the sockets breaker (an electrician's check). Any other breakers.
 2. Anything else on the backup outlet, including power strips.
 3. What powers the PiKVM (`prusik-ipmi`).
 4. Whether the ONT and the router start by themselves when power returns.
