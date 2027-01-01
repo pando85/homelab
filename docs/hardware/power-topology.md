@@ -43,10 +43,8 @@ flowchart TD
 ```
 
 Breaker ratings are as given by the owner. The battery shares the sockets breaker with every socket in the
-house, so a fault or an overload at any socket also cuts the battery's input. At 240 V, C20 carries about
-4.8 kW. The battery charging at 2.5 kW plus the servers draws about 11.5 A, which leaves about 8.5 A (2 kW)
-for the other sockets: a heater during a full-power charge reaches the limit. General sockets circuits
-usually have C16 with 2.5 mm² cable; C20 normally needs 4 mm². The cable has not been checked.
+house, so a fault or an overload at any socket also cuts the battery's input.
+The owner, an electrician, considers the circuit and the battery's charging power fine as they are.
 
 "Circuit 1" in other pages is an energy-metering group (everything that is not on the
 second Shelly EM channel), not a breaker, see
@@ -193,9 +191,8 @@ Settings > Periodic Logs Backup = 1 hour. It preserves evidence and prevents not
 
 Only the owner can check these, at the panel or at the device. All are currently **unknown**.
 
-1. The cross-section of the cable behind the sockets breaker (an electrician's check). Any other breakers.
-2. Anything else on the backup outlet, including power strips.
-3. What powers the PiKVM (`prusik-ipmi`).
-4. Whether the ONT and the router start by themselves when power returns.
-5. Whether `k8s-amd64-1` powers on after the unplug test.
-6. Contracted power (about 5 kW in all periods, from memory) and whether the meter re-arms by itself.
+1. Anything else on the backup outlet, including power strips.
+2. What powers the PiKVM (`prusik-ipmi`).
+3. Whether the ONT and the router start by themselves when power returns.
+4. Whether `k8s-amd64-1` powers on after the unplug test.
+5. Contracted power (about 5 kW in all periods, from memory) and whether the meter re-arms by itself.
