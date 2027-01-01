@@ -374,8 +374,9 @@ An open relay leaves the backup port on the battery alone, so the failsafe must 
 idle battery and must close it again by itself: the previous firmware did neither, which caused the
 [2027-01-01 outage](../troubleshooting/router-wedge-battery-failsafe-outage.md).
 
-**This section describes the firmware in git. It is not on the plug until it is flashed and the
-[tests](#failsafe-test) pass; keep the servers off the backup port until then.**
+**Firmware 1.2 has been on the plug since 2027-01-01** (OTA verified: version 1.2 running, relay on). The
+owner has deferred the [tests](#failsafe-test), so the trip and re-close are **untested on the real
+battery**. The servers and the GS724T may return to the backup port without them.
 
 - The relay turns **off** when all of these hold (checked every 10 s):
   - no Home Assistant state subscriber for **5 minutes** (a log viewer does not count). A router or
@@ -446,8 +447,9 @@ Flash while the battery is idle (kill switch off) and SOC is above 30 %, then ch
 
 #### Failsafe test
 
-Not yet run on this firmware. Run it after any change to the failsafe or the plug's firmware, and
-**before the servers and the switch go back to the backup port**. It takes about 2 hours.
+Not run on firmware 1.2: deferred by the owner (2027-01-01), so the trip and re-close are untested on the
+real battery. The procedure is for when it is run, and after later changes to the failsafe or the plug's
+firmware. It takes about 2 hours.
 
 Preconditions:
 
@@ -485,9 +487,8 @@ power to 0, the force mode to None and manual mode off.
 
 Also with HA connected: turn `switch.smart_plug_v2_battery` off for 30 s; it must stay off. Turn it on.
 
-Pass: every row as expected. Only then move the servers back to the backup port. If any row fails, they
-stay off it. Record the timings, whether a held command resumes, and this firmware's version here and in
-the regime log of the optimizer repo.
+Pass: every row as expected. Record the timings, whether a held command resumes, and this firmware's
+version here and in the regime log of the optimizer repo.
 
 **Result 2026-11-04: PASS** of the **previous** firmware (trip on HA absence alone; HA really stopped, repo-server scaled to 0 as above; kill switch off
 08:29:35, SOC 45 %, backup-port load ~220 W):
@@ -521,7 +522,7 @@ Preconditions (owner):
 - The HA helpers and the watchdog are deployed. Pushing them restarts Home Assistant through Reloader,
   so check the Shelly `GET /cit/d` first (see the CoIoT note above). In Developer tools, check that the
   three entity IDs exist without a `_2` suffix and that the kill switch is **off**.
-- The ESPHome failsafe is flashed and [tested](#failsafe-test).
+- The ESPHome failsafe is flashed. The [test](#failsafe-test) of firmware 1.2 is deferred by the owner.
 - Omnibattery: competing strategies off
   ([configuration](#device-facts-and-omnibattery-configuration)); the PD controller stays on `balanced`
   (`number.omnibattery_pd_controller_max_power_change` 800 W; an earlier version of this page asked

@@ -1,6 +1,6 @@
 # Router wedge and battery failsafe deadlock (2027-01-01)
 
-Wiring, failure effects and the proposed improvements are in
+Wiring, failure effects and the status of the improvements are in
 [Power topology](../hardware/power-topology.md).
 
 ## Problem
@@ -27,10 +27,11 @@ and the contracted power was not exceeded.
 1. The router wedged. A packet filter or network stack hang fits best (inferred). Its root cause cannot
    be recovered, because `/var` is a RAM disk.
 2. Home Assistant lost the "Battery" smart plug, in another VLAN, and after 5 minutes the plug cut the
-   battery's AC input ([AC failsafe](../deployment/battery-optimizer.md#esphome-ac-failsafe)).
+   battery's AC input. This was the firmware before 1.2; for the current behaviour see
+   [AC failsafe](../deployment/battery-optimizer.md#esphome-ac-failsafe).
 3. The battery was at its 20 % floor and now fed a ~255 W load from its backup outlet. The estimated
    run-out, 06:40-07:20, matches the 07:04 power loss.
-4. Deadlock: the relay closes again only when Home Assistant returns, and Home Assistant ran on the
+4. Deadlock: the relay closed again only when Home Assistant returned, and Home Assistant ran on the
    servers that the battery fed.
 
 Unresolved:
@@ -54,5 +55,9 @@ Unresolved:
 - Reboot the router.
 - If the servers are on the backup outlet and the battery is empty, restore the battery's AC input by
   hand (power-cycle the plug, then press its button), or move the servers to another outlet.
-- Provisional state: the servers and the GS724T stay off the backup outlet.
-- Permanent fixes are [proposed, not implemented](../hardware/power-topology.md#proposed-improvements).
+- Provisional state: the servers and the GS724T were moved off the backup outlet. They may return to it;
+  the [failsafe tests](../deployment/battery-optimizer.md#failsafe-test) are deferred by the owner, so the
+  plug's trip and re-close are untested on the real battery.
+- [Fixes](../hardware/power-topology.md#proposed-improvements): plug firmware 1.2 is on the plug; the
+  [router watchdog](../network/router-watchdog.md) is prepared, not installed; the hourly router log
+  backup is planned, not applied; the outside alert was rejected.

@@ -56,7 +56,9 @@ The small switch is supported by LLDP, DHCP leases and the
 
 ### Current state (provisional)
 
-The owner moved the servers and the GS724T off the backup outlet after the outage.
+The owner moved the servers and the GS724T off the backup outlet after the outage. They may return to it:
+the owner has deferred the [failsafe tests](../deployment/battery-optimizer.md#failsafe-test), so the
+plug failsafe's trip and re-close are untested on the real battery.
 
 ```mermaid
 flowchart TD
@@ -92,7 +94,7 @@ necessarily a single breaker, see
 |--------|--------------|-------------------|------------|--------------------|
 | Router (pfSense) | Mains, not through the battery | Its own breaker | owner | unknown |
 | Marstek Venus battery | AC input through the "Battery" smart plug | Circuit 1 feed; breaker unknown | documented | Inverter returns to Bypass (documented, with the plug relay on) |
-| Smart plug "Battery" | Mains | Circuit 1 feed; breaker unknown | documented | Restores the last relay state, on if none was saved; see [AC failsafe](../deployment/battery-optimizer.md#esphome-ac-failsafe) |
+| Smart plug "Battery" | Mains | Circuit 1 feed; breaker unknown | documented | Restores the last relay state, on if none was saved; a failsafe trip ends with the relay on; see [AC failsafe](../deployment/battery-optimizer.md#esphome-ac-failsafe) |
 | `prusik` | Before: backup outlet. Now: provisional outlet | Before: behind the battery. Now: unknown | owner | Auto power-on unknown |
 | `grigri` | Before: backup outlet. Now: provisional outlet | Before: behind the battery. Now: unknown | owner | Auto power-on unknown |
 | `k8s-amd64-1` | Same as the other servers (it lost power with them) | unknown | inferred | Auto power-on unknown |
@@ -120,7 +122,7 @@ of 2027-01-01 exercised "Router fails" followed by "Battery empty".
 | Router fails (off, or powered but not routing) | Internet, DNS from the router, routing between VLANs, access to cluster LoadBalancer addresses from other VLANs. Home Assistant loses the devices in other VLANs | Same | Servers stay up and connected to each other through the GS724T. The battery keeps its last command; see [Dependency loop](#dependency-loop) for the AC failsafe |
 | Small switch fails | GS724T, servers and `limonero` cut off from the router | Same | Router; Wi-Fi through APs not behind the small switch, if any |
 | GS724T fails | Servers cut off from the router and from each other, so the cluster and Home Assistant stop working as a service | Same | Router, internet and `limonero`, which hangs from the small switch |
-| Servers down (any of the above) | Home Assistant, battery optimizer, Mosquitto and every cluster service | Same | Router, APs, `cz-taw1b` (powered, but without its MQTT broker). The battery keeps its last command until the plug failsafe trips |
+| Servers down (any of the above) | Home Assistant, battery optimizer, Mosquitto and every cluster service | Same | Router, APs, `cz-taw1b` (powered, but without its MQTT broker). The battery keeps its last command; the plug failsafe opens only while the battery is active |
 
 Alerting runs inside the cluster (Alertmanager, then Telegram), and the `Watchdog` alert is routed to
 `null`. No external dead man's switch is recorded in this repository, so a dead cluster or a router
@@ -147,111 +149,64 @@ Documented behaviour that follows from this loop:
 - The battery holds its last charge or discharge command while Home Assistant is gone
   ([AC failsafe](../deployment/battery-optimizer.md#esphome-ac-failsafe)).
 - The Home Assistant watchdog and the optimizer's safe idle both need Home Assistant.
-- The "Battery" smart plug turns its relay off after 5 minutes without a Home Assistant API client.
-  The battery then stops taking AC and powers only its backup outlet. It also trips on a 5 minute
-  Wi-Fi loss. Home Assistant is in a different VLAN, so a router that stops routing cuts that
-  connection too.
-- The relay closes again only when Home Assistant is back. If Home Assistant runs on servers fed by
-  the backup outlet and does not return before the battery empties, this is a deadlock: the plug has to
-  be switched on by hand, or the servers moved. This is what happened in the
+- Since firmware 1.2 the "Battery" smart plug opens its relay only when it has had no Home Assistant
+  API client for 5 minutes **and** draws a power that only an active battery draws. It closes it again by
+  itself after 15 minutes, at most three times per absence
+  ([AC failsafe](../deployment/battery-optimizer.md#esphome-ac-failsafe)). A router or Wi-Fi loss looks
+  the same to the plug as Home Assistant being down.
+- Before firmware 1.2 the relay opened on the absence alone, even with an idle battery, and closed again
+  only when Home Assistant returned. With Home Assistant on servers fed by the backup outlet that is a
+  deadlock, which happened in the
   [outage of 2027-01-01](../troubleshooting/router-wedge-battery-failsafe-outage.md).
 
 ## Proposed improvements
 
-None of these is implemented. "Git" means the change is committed to this repository (and may still
-need a manual step to take effect); "manual" means it lives outside git.
+Status as of 2027-01-01. "Git" means the change is committed to this repository (and may still need a
+manual step to take effect); "manual" means it lives outside git.
 
 ### 1. Battery plug failsafe that cannot deadlock
 
-**Proposed, not implemented.** Open the relay only during real active charge or discharge, and close it
-again by itself after a bounded time, without needing Home Assistant.
-
-- **Prevents:** an idle battery being cut from mains, and a trip lasting until the battery is empty.
-- **Configured in:** `apps/esphome/config/smart-plug-v2-battery.yaml`.
-- **Git or manual:** git, then a manual OTA flash
-  ([AC failsafe](../deployment/battery-optimizer.md#esphome-ac-failsafe)).
-- **Main risk:** the failsafe exists because the battery holds its last command while Home Assistant
-  is gone. A conditional trip or a timed re-close lets a held command run again or go unnoticed. The
-  power threshold must allow for the backup load passing through the plug: in Bypass an idle battery
-  draws that load (~255 W with the servers on it), and a discharge smaller than the load looks like a
-  lower load. Whether the plug reports the direction of power is not verified.
-- **Test:** with the servers off the backup outlet, stop Home Assistant as in the
-  [failsafe test](../deployment/battery-optimizer.md#failsafe-test). Idle battery: the relay stays
-  closed. Commanded charge and discharge: it opens, then closes again after the bound with Home
-  Assistant still stopped. Check what the battery does with the held command when AC returns.
+**Implemented: firmware 1.2, on the plug since 2027-01-01** (OTA verified: version 1.2 running, relay
+on). The owner has deferred the tests on the real device: the failsafe's trip and re-close are untested
+on the real battery. See [AC failsafe](../deployment/battery-optimizer.md#esphome-ac-failsafe).
 
 ### 2. Larger battery reserve
 
-**Proposed, not implemented.** Raise `number.venus_discharging_cutoff_capacity` to 30-40 % (it was 20 %
-in the outage). Each 10 % is about 0.5 kWh, about 1.7 h at 300 W.
-
-- **Prevents:** a short run-out when the battery is islanded after ordinary discharging. The outage
-  estimate implies the backup output keeps discharging below this floor (inferred), so the floor is
-  the energy kept for it.
-- **Configured in:** the Home Assistant entity provided by Omnibattery.
-- **Git or manual:** manual.
-- **Main risk:** less capacity for price arbitrage; the optimizer may plan energy it cannot use. It
-  delays a deadlock, it does not remove it.
-- **Test:** verify that the optimizer respects the new floor (plan and actual SOC never below it over
-  several days) and that the battery stops discharging to the house there.
+**Rejected by the owner (2027-01-01):** raising the battery's discharge floor to 30-40 %.
 
 ### 3. Backup outlet with a mains fallback
 
-**Proposed, not implemented.** Keep the servers and the GS724T off the backup outlet until improvement 1
-is done. Then use either an automatic transfer switch or a UPS, so that mains is used when the backup
-output dies.
-
-- **Prevents:** an empty, faulty or switched-off backup output taking the servers down.
-- **Configured in:** physical wiring.
-- **Git or manual:** manual.
-- **Main risk:** a transfer too slow for the server power supplies, or a new single point of failure (a
-  UPS also has a battery to maintain). Until then a grid outage takes the servers down at once.
-- **Test:** first with a non-critical computer: switch the backup output off and check that it does not
-  reboot, then switch it on again.
+**Rejected by the owner (2027-01-01):** an automatic transfer switch or a UPS on the backup outlet.
 
 ### 4. External dead-man alert
 
-**Proposed, not implemented.** Send the Alertmanager `Watchdog` alert to an external service, with the
-URL in Vault, and add a ping from a router cron job as a second check.
-
-- **Prevents:** an outage going unnoticed. It detects, it does not prevent.
-- **Configured in:** `system/monitoring/resources/alertmanager-secret.yaml` and Vault; a cron job on
-  pfSense.
-- **Git or manual:** the Alertmanager route is git; the Vault secret, the external service and the
-  router cron job are manual.
-- **Main risk:** false alarms on short WAN drops; the ping URL is a secret.
-- **Test:** stop each ping on purpose, one at a time, and check that the external notification arrives
-  and clears.
+**Rejected by the owner (2027-01-01):** an external service fed by the `Watchdog` alert or a router ping.
 
 ### 5. Router logs that survive a reboot
 
-**Proposed, not implemented.** Enable the hourly pfSense RAM disk "Log Directory" backup, and send remote
-syslog to a Vector `syslog` source on the DMZ address of `prusik`. Not a BGP address: those depend on
-routing on the router itself.
+**Planned, not applied.** Hourly pfSense log backup: System > Advanced > Miscellaneous > RAM Disk
+Settings > Periodic Logs Backup = 1 hour. It preserves evidence and prevents nothing.
 
-- **Prevents:** losing the evidence of a router failure, as in this outage.
-- **Configured in:** `system/loki/vector-agent.yaml` and the pfSense log settings.
-- **Git or manual:** the Vector source is git; pfSense is manual.
-- **Main risk:** extra writes to the router's storage; a new listening port in the DMZ, to be limited to
-  the router; up to an hour of local logs lost, and remote logs lost while `prusik` is down.
-- **Test:** find a test message from the router in Loki; after a planned router reboot, check that the
-  earlier logs are still on the router.
+- **State (checked read-only on 2027-01-01):** it is off, while RRD and DHCP leases are backed up every
+  12 h. The last `/cf/conf/RAM_Disk_Store/logs.tgz` dates from 2026-02-26 and is 6.4 MB; 46 GB are free.
+- **Cost:** about 155 MB written per day.
+- **Limits:** a single copy, overwritten each hour. Firewall logs rotate after roughly 8 h at the current
+  rate.
+- **Complement:** the [router watchdog](#6-router-watchdog) in log-only mode saves diagnostics to
+  `/cf/conf` about 5 minutes into a hang.
+- **Git or manual:** manual, in the pfSense web UI.
+- **Verify:** within an hour of saving, the timestamp is less than 1 h old and the archive lists:
+
+  ```sh
+  ssh pfsense.grigri 'ls -l /cf/conf/RAM_Disk_Store/logs.tgz && tar -tzf /cf/conf/RAM_Disk_Store/logs.tgz'
+  ```
+
+- **Rollback:** disable Periodic Logs Backup (clear the field or set 0) and save.
 
 ### 6. Router watchdog
 
-**Proposed, not implemented.** A cron script on the router that reboots it when local targets stop
-answering. It wraps `pfctl` calls in a timeout, uses only local mains-powered targets (never the WAN,
-the servers, the GS724T or `cerezo`), saves diagnostics first, reboots at most twice a day, and runs
-log-only for the first two weeks.
-
-- **Prevents:** a wedged router staying wedged until someone reboots it.
-- **Configured in:** pfSense.
-- **Git or manual:** manual.
-- **Main risk:** false positives that reboot a healthy router; a soft reboot may hang as well. The
-  hardware watchdog driver is not present in the installed kernel. The alternative is an external plug
-  that power-cycles the router, which risks its filesystem.
-- **Test:** review the two log-only weeks for false positives, then make the targets unreachable at a
-  chosen time and check the saved diagnostics and the reboot limit.
+**Script prepared, not installed.** It reboots a wedged router, and only logs until it is armed. See
+[Router watchdog](../network/router-watchdog.md).
 
 ## To confirm
 
