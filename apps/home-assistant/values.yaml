@@ -9,10 +9,10 @@ app-template:
       replicas: 1
       containers:
         hass:
-          image:
+          image: &hass-image
             repository: ghcr.io/home-operations/home-assistant
             tag: 2026.12.2@sha256:5eeac1a1a11e751d20d436400ecd34d7fd50f5e63db244129ae8501171276aa4
-          env:
+          env: &hass-env
             TZ: Europe/Madrid
             POSTGRES_USER:
               valueFrom:
@@ -43,6 +43,61 @@ app-template:
               memory: 350Mi
             limits:
               memory: 2Gi
+
+      initContainers:
+        # Holds Home Assistant until Postgres is writable, at most 10 minutes, then lets it start
+        # anyway: HA controls the house and the battery, so this container must never fail.
+        # pg_isready is not enough: Patroni accepts read-only connections before it promotes, and the
+        # recorder gives up for good on them (docs/troubleshooting/home-assistant-restarts.md).
+        # Same image and env as HA (psycopg2, ZZ_DB_URL), so it needs no extra image pull.
+        01-wait-for-db:
+          image: *hass-image
+          env: *hass-env
+          command:
+            - /bin/sh
+            - -c
+          args:
+            - |
+              timeout -k 10 630 python3 -u - <<'EOF' || echo "WARNING: database check failed (exit $?); starting Home Assistant anyway"
+              import os
+              import time
+
+              import psycopg2
+
+              LIMIT = 600
+              start = time.monotonic()
+              while True:
+                  try:
+                      conn = psycopg2.connect(os.environ["ZZ_DB_URL"], connect_timeout=5)
+                      try:
+                          with conn.cursor() as cur:
+                              cur.execute("SHOW transaction_read_only")
+                              read_only = cur.fetchone()[0]
+                      finally:
+                          conn.close()
+                      state = "read-only" if read_only != "off" else None
+                  except psycopg2.Error as err:
+                      lines = str(err).strip().splitlines() or [type(err).__name__]
+                      state = lines[0].replace(os.environ["POSTGRES_PASSWORD"], "***")
+                  waited = time.monotonic() - start
+                  if state is None:
+                      print(f"Database is writable after {waited:.0f}s; starting Home Assistant")
+                      break
+                  if waited >= LIMIT:
+                      print(
+                          f"WARNING: database not writable after {waited:.0f}s ({state}); starting Home Assistant"
+                          " anyway. The recorder (history, energy) may stay off until HA is restarted."
+                      )
+                      break
+                  print(f"Waiting for database ({waited:.0f}s of {LIMIT}s): {state}")
+                  time.sleep(5)
+              EOF
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
 
     appdaemon:
       annotations:

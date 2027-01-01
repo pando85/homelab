@@ -39,3 +39,51 @@ SIGKILLed before any stop handler ran and the shutdown time was never saved.
 - Edit a schedule with `POST /api/services/scheduler/edit` carrying `entity_id`, `weekdays`,
   `repeat_type` and `timeslots`. Omit `name` to keep the entity id. Auth as in
   [home-assistant-api-hacs-deploy.md](home-assistant-api-hacs-deploy.md).
+
+## Recorder Off After a Server Boot
+
+### Symptom
+
+Twice on 2027-01-01, after the servers booted, history and energy stayed off until a manual HA
+restart. The log shows `Error during connection setup` every 3 s, or
+`psycopg2.errors.ReadOnlySqlTransaction`, then `Setup failed for 'recorder'`. `history`, `logbook`,
+`energy` and `default_config` fail with it.
+
+### Root Cause
+
+HA started before Postgres could take writes, and the recorder never tries again once its setup has
+failed:
+
+- Refused connections: the default is 10 tries 3 s apart (about 30 s). Postgres needed longer.
+- Read-only server: Patroni starts Postgres read-only and promotes it afterwards. The recorder
+  connected in that window, failed to write and shut down. `pg_isready` already says "accepting
+  connections" there.
+
+Raising the recorder's `db_max_retries` / `db_retry_wait` does not fix this: they only retry the
+connection, not a read-only server, and HA stops waiting for a component's setup after 300 s.
+
+### Fix
+
+The `01-wait-for-db` init container (`apps/home-assistant/values.yaml`) logs in with HA's own
+database URL and waits until `transaction_read_only` is `off`. It gives up after 10 minutes and lets
+HA start anyway, because HA also controls the house and the battery. It never fails the pod.
+
+- Init containers run again after a node reboot or a pod re-creation, not when only the `hass`
+  container restarts.
+- While it waits, HA is not running: no UI, API or automations. With a dead database this delays HA
+  by about 10 minutes.
+- A wait over 5 minutes counts as HA being absent for the
+  [battery plug failsafe](../deployment/battery-optimizer.md#esphome-ac-failsafe): if the battery is
+  charging hard it opens the plug, and closes it again once HA is back.
+
+### Check That the Recorder Is Running
+
+```bash
+kubectl --context=grigri -n home-assistant logs home-assistant-hass-0 -c 01-wait-for-db
+kubectl --context=grigri -n home-assistant logs home-assistant-hass-0 -c hass |
+  grep -E "Setup failed for 'recorder'|Error during connection setup|ReadOnlySqlTransaction"
+```
+
+The first ends with `Database is writable after ...` (a `WARNING` means it gave up). The second
+prints nothing on a good start. In the UI, the History panel must show data newer than the last
+start. If the recorder is off and Postgres is healthy, restart HA.

@@ -15,7 +15,7 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 - [Storage & Backup](#storage--backup) (15 entries)
 - [Ansible & Infrastructure](#ansible--infrastructure) (2 entries)
 - [LLM Infrastructure](#llm-infrastructure) (4 entries)
-- [Desktop & Home](#desktop--home) (19 entries)
+- [Desktop & Home](#desktop--home) (20 entries)
 - [Applications](#applications) (18 entries)
 
 ---
@@ -595,6 +595,12 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   resetting the device's `api_key`. Also: HA 2026.11 moved config flows from websocket to REST
   (`POST /api/config/config_entries/flow`). See `docs/hardware/echo-dot.md` and
   `docs/troubleshooting/home-assistant-api-hacs-deploy.md`
+
+- History and energy off after a server boot: HA reached Postgres before it was writable. Patroni
+  accepts read-only connections before promoting, so `pg_isready` is too early and the recorder gives
+  up for good (`ReadOnlySqlTransaction`); its `db_max_retries` does not cover that. The
+  `01-wait-for-db` init container waits for a writable database, at most 10 minutes. See
+  `docs/troubleshooting/home-assistant-restarts.md#recorder-off-after-a-server-boot`
 
 ## Applications
 
