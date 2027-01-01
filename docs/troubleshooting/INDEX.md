@@ -8,7 +8,7 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 
 ## Table of Contents
 
-- [Kubernetes & GitOps](#kubernetes--gitops) (19 entries)
+- [Kubernetes & GitOps](#kubernetes--gitops) (20 entries)
 - [ArgoCD](#argocd) (8 entries)
 - [Monitoring & Observability](#monitoring--observability) (10 entries)
 - [Networking](#networking) (13 entries)
@@ -122,6 +122,12 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   (`printf`, `read`, `[[ ]]`, `/dev/tcp`). Test probe commands under the pod's exact security
   context (`--user`, `--read-only`, `--cap-drop ALL`) before deploying. See
   `docs/troubleshooting/forgejo-mcp-deployment.md`
+
+- A Unix socket on a disk-backed `emptyDir` survives an unclean reboot. The CI runners' daemon script
+  ran `chgrp` on the stale `/sock/docker.sock`, `dockerd` then replaced it with a `root:docker` one and
+  the runner (uid 1001) crash-looped on `permission denied`. Remove the stale file before starting
+  the server, and make clients wait for an answer, not for the file. See
+  `docs/troubleshooting/ci-runner-stale-docker-socket.md`
 
 ## ArgoCD
 
