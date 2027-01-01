@@ -15,7 +15,7 @@ Confidence levels used on this page:
 
 ## Topology
 
-In the power diagram, boxes are power feeds and devices, arrows are power, and dotted arrows are inferred.
+In the power diagram, boxes are power feeds and devices, and arrows are power.
 State since the evening of 2027-01-01, the same wiring as before that day's outage: for about an hour and a
 half in between, the servers and the GS724T ran from another outlet.
 
@@ -23,14 +23,14 @@ half in between, the servers and the GS724T ran from another outlet.
 flowchart TD
     grid["Grid"] --> meter["Smart meter<br/>cuts on over-consumption"]
     meter --> panel["Electrical panel"]
-    panel --> iot["IoT breaker"]
+    panel --> iot["IoT breaker<br/>C20"]
     iot --> ont["Fibre ONT"]
     iot --> router["Router (pfSense)"]
     iot --> usw["Small switch"]
     iot --> limonero["AP limonero"]
-    panel --> aero["Aerotherm breaker"]
+    panel --> aero["Aerotherm breaker<br/>C20"]
     aero --> taw["cz-taw1b<br/>heat pump controller"]
-    panel --> sock["Sockets breaker"]
+    panel --> sock["Sockets breaker<br/>C25"]
     sock --> home["All the sockets<br/>in the house"]
     sock --> plug["Smart plug 'Battery'"]
     plug --> venus["Marstek Venus battery<br/>~5.12 kWh"]
@@ -38,13 +38,17 @@ flowchart TD
     eps --> prusik["prusik"]
     eps --> grigri["grigri"]
     eps --> sw["GS724T switch"]
-    eps -.-> amd["k8s-amd64-1"]
-    eps -.-> cerezo["AP cerezo"]
+    eps --> amd["k8s-amd64-1"]
+    eps --> cerezo["AP cerezo"]
 ```
 
-The battery shares the sockets breaker with every socket in the house: its charging power (up to 2.5 kW) adds
-to whatever is plugged in, and a fault or overload at any socket also cuts the battery's input. The breaker's
-rating is unknown. "Circuit 1" in other pages is an energy-metering group (everything that is not on the
+Breaker ratings are from the owner's memory. The battery shares the sockets breaker with every socket in the
+house, so a fault at any socket also cuts the battery's input. Overload is less likely: at 240 V, C25 carries
+about 6 kW, above the contracted power (about 5 kW), and the battery charging at 2.5 kW plus the servers
+draws about 11.5 A, which leaves about 13 A for the rest. C25 is high for a general sockets circuit (usually
+C16 with 2.5 mm² cable): it is only right if the cable is thick enough, normally 6 mm². Not checked.
+
+"Circuit 1" in other pages is an energy-metering group (everything that is not on the
 second Shelly EM channel), not a breaker, see
 [Battery and circuit 1](../troubleshooting/home-assistant-dashboards.md#battery-and-circuit-1).
 
@@ -75,9 +79,9 @@ The small switch is supported by LLDP, DHCP leases and the
 | Marstek Venus battery | AC input through the "Battery" smart plug | documented | Inverter returns to Bypass (documented, with the plug relay on) |
 | `prusik` | Backup outlet | owner | Powers on by itself, also after a clean shutdown (owner, 2027-01-01) |
 | `grigri` | Backup outlet | owner | IPMI power restore policy "always on" since 2027-01-01; not tested yet |
-| `k8s-amd64-1` | Backup outlet (it lost power with the other servers) | inferred | Set to "always on" by a [workaround](k8s-amd64-1.md#power-on-when-ac-returns); unplug test pending |
+| `k8s-amd64-1` | Backup outlet | owner | Set to "always on" by a [workaround](k8s-amd64-1.md#power-on-when-ac-returns); unplug test pending |
 | GS724T switch | Backup outlet | owner | Starts by itself (inferred) |
-| AP `cerezo` | Appears to share the servers' supply (it lost power with them) | inferred | Starts by itself (inferred) |
+| AP `cerezo` | Backup outlet | owner | Starts by itself (inferred) |
 | Shelly EM (house meter) | Mains (it measures at the panel) | inferred | unknown |
 | PiKVM `prusik-ipmi` | unknown | unknown | unknown |
 
@@ -95,7 +99,7 @@ of 2027-01-01 exercised "Router fails" followed by "Battery empty".
 | Sockets breaker trips | Everything plugged into the house sockets; servers, GS724T and `cerezo` once the battery empties | Internet and `limonero`. Servers from the battery: about 8 h from 50 % charge (documented estimate), about 4 h from the 20 % floor (2027-01-01) |
 | Battery loses AC input only (plug relay off) | Nothing at first; servers, GS724T and `cerezo` once the battery empties | Same as above |
 | Battery empty | With AC input off: servers, GS724T, `cerezo` (observed). With AC input present the backup outlet passes the grid through at the 20 % floor (observed); at 0 % it is unknown | IoT breaker devices, `cz-taw1b` |
-| Backup outlet stops delivering (battery fault or protection) | Servers, GS724T, `cerezo` (inferred) | Internet, over the Wi-Fi of `limonero`; `cz-taw1b` |
+| Backup outlet stops delivering (battery fault or protection) | Servers, GS724T, `cerezo` | Internet, over the Wi-Fi of `limonero`; `cz-taw1b` |
 | Router fails (off, or powered but not routing) | Internet, DNS from the router, routing between VLANs, access to cluster LoadBalancer addresses from other VLANs. Home Assistant loses the devices in other VLANs | Servers stay up and connected to each other through the GS724T. The battery keeps its last command; see [Dependency loop](#dependency-loop). The [router watchdog](../network/router-watchdog.md) reboots a wedged router after about 15 minutes |
 | Small switch fails | GS724T, servers and `limonero` cut off from the router | Router; servers connected to each other |
 | GS724T fails | Servers cut off from the router and from each other, so the cluster and Home Assistant stop working as a service | Router, internet and `limonero`, which hangs from the small switch |
@@ -189,10 +193,9 @@ Settings > Periodic Logs Backup = 1 hour. It preserves evidence and prevents not
 
 Only the owner can check these, at the panel or at the device. All are currently **unknown**.
 
-1. Ratings of the sockets, IoT and aerotherm breakers, and which other breakers there are. The sockets one
-   matters most: it carries the battery's charge plus the house sockets.
-2. Whether `k8s-amd64-1` and AP `cerezo` are on the backup outlet, as inferred, and what else is, including
-   power strips.
+1. The sockets breaker's rating on its label, and the cross-section of the cable behind it (an electrician's
+   check). Any other breakers.
+2. Anything else on the backup outlet, including power strips.
 3. What powers the PiKVM (`prusik-ipmi`).
 4. Whether the ONT and the router start by themselves when power returns.
 5. Whether `k8s-amd64-1` powers on after the unplug test.
