@@ -39,6 +39,8 @@ nav:
   - Home: index.md
   - Network:
       - network
+  - Hardware:
+      - hardware/power-topology.md
   - Deployment:
       - deployment
   - User-guide:

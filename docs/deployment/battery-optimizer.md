@@ -364,6 +364,9 @@ in `ContainerCreating`. The kill switch is off at that point, so nothing reaches
 
 ### ESPHome AC failsafe
 
+**Deadlock risk:** the relay closes again only when HA returns, so if HA depends on the backup port, a trip
+can end with an empty battery ([2027-01-01 outage](../troubleshooting/router-wedge-battery-failsafe-outage.md)).
+
 The battery holds its last charge or discharge command while Home Assistant is down (commissioning
 test: outages of 23 s to 10.5 minutes, no device timeout). The watchdog and the service's safe idle
 both need HA, so the battery's AC plug (Athom Smart Plug V2 "Battery",

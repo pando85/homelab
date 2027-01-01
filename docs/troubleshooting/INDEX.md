@@ -15,7 +15,7 @@ the subsystem-specific doc for full diagnosis and fix procedures.
 - [Storage & Backup](#storage--backup) (15 entries)
 - [Ansible & Infrastructure](#ansible--infrastructure) (2 entries)
 - [LLM Infrastructure](#llm-infrastructure) (4 entries)
-- [Desktop & Home](#desktop--home) (18 entries)
+- [Desktop & Home](#desktop--home) (19 entries)
 - [Applications](#applications) (18 entries)
 
 ---
@@ -568,6 +568,10 @@ the subsystem-specific doc for full diagnosis and fix procedures.
   `number.venus_backup_offgrid_threshold`; the battery then ignores the allow switches and keeps its last
   power command (2026-11-11). v2 removed the threshold and this exclusion. See
   `docs/troubleshooting/home-assistant-omnibattery.md`
+
+- The battery plug failsafe trips after 5 minutes without HA, and only HA closes it again: with HA fed by
+  the battery backup port, a router failure drains the battery and stops the servers (2027-01-01). See
+  `docs/troubleshooting/router-wedge-battery-failsafe-outage.md`
 
 - Any `apps/home-assistant/config/**` or pod-spec change restarts HA, and the `scheduler` integration
   re-executes the time slot in progress at startup unless it recorded the shutdown time, which needs a
