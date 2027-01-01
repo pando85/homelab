@@ -39,9 +39,12 @@ spec:
                 echo "legacy /cache/sccache removed"
               fi
 
+              # Wait for a daemon that answers uid 1001, not for the socket file: this
+              # container can start before the daemon container has removed a stale
+              # socket or run chgrp on the new one.
               retries=0
               max_retries=10
-              while [ ! -S /sock/docker.sock ]; do
+              while ! timeout 5 docker version >/dev/null; do
                 echo "waiting for docker daemon... ($retries/$max_retries)"
                 sleep 5
                 retries=$((retries+1))
@@ -139,6 +142,10 @@ spec:
 
                 trap cleanup TERM INT
 
+                # /sock is an emptyDir: an unclean stop leaves the old socket file there.
+                # The wait below would match it and run chgrp on it, and dockerd would then
+                # replace it with a socket that uid 1001 cannot open.
+                rm -f /sock/docker.sock
                 dockerd-entrypoint.sh --host=unix:///sock/docker.sock --host=tcp://0.0.0.0:2376 2>&1 &
                   DOCKERD_PID=$!
 
