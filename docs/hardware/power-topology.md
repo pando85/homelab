@@ -184,11 +184,11 @@ on the real battery. See [AC failsafe](../deployment/battery-optimizer.md#esphom
 
 ### 5. Router logs that survive a reboot
 
-**Planned, not applied.** Hourly pfSense log backup: System > Advanced > Miscellaneous > RAM Disk
+**Applied on 2027-01-01.** Hourly pfSense log backup: System > Advanced > Miscellaneous > RAM Disk
 Settings > Periodic Logs Backup = 1 hour. It preserves evidence and prevents nothing.
 
-- **State (checked read-only on 2027-01-01):** it is off, while RRD and DHCP leases are backed up every
-  12 h. The last `/cf/conf/RAM_Disk_Store/logs.tgz` dates from 2026-02-26 and is 6.4 MB; 46 GB are free.
+- **Before:** off, while RRD and DHCP leases were backed up every 12 h. The last `logs.tgz` dated from
+  2026-02-26 (6.4 MB); 46 GB are free.
 - **Cost:** about 155 MB written per day.
 - **Limits:** a single copy, overwritten each hour. Firewall logs rotate after roughly 8 h at the current
   rate.
@@ -205,7 +205,8 @@ Settings > Periodic Logs Backup = 1 hour. It preserves evidence and prevents not
 
 ### 6. Router watchdog
 
-**Script prepared, not installed.** It reboots a wedged router, and only logs until it is armed. See
+**Installed in log-only mode on 2027-01-01, not armed.** Until it is armed it saves diagnostics of a
+wedged router but does not reboot it. See
 [Router watchdog](../network/router-watchdog.md).
 
 ## To confirm

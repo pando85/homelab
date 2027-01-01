@@ -5,6 +5,8 @@ on the pfSense router every minute and reboots it when it has stopped working, a
 [outage of 2027-01-01](../troubleshooting/router-wedge-battery-failsafe-outage.md). It is installed by
 hand: pfSense is not managed in git. It only logs until it is armed.
 
+**Status:** installed on 2027-01-01 in log-only mode; the simulated failure below passed. Not armed.
+
 ## Detection
 
 A run fails when one of these holds. Five consecutive failed runs trigger the action.
@@ -40,7 +42,8 @@ twice a day.
    comparable to the manual power cycle: the last seconds of writes can be lost, not consistency.
 
 Nothing happens in the first 10 minutes after boot, while `pfSense-upgrade` runs (up to 1 h), or while
-the disable file exists.
+the disable file exists. Opening the pfSense dashboard also starts a short `pfSense-upgrade` version check,
+which resets the failure count: close the dashboard during tests and while diagnosing a hang.
 
 ## Install
 
@@ -48,10 +51,11 @@ the disable file exists.
    Both keep their settings in `config.xml`, so they survive upgrades and come back with a config
    restore.
 2. In Filer, add a file: path `/usr/local/bin/router-watchdog.sh`, permissions `0755`, content of the
-   script, no command to run. Check that it arrived unchanged:
+   script, no command to run. pfSense trims the final newline, which is harmless, so compare with the
+   script without it:
 
    ```sh
-   sha256sum scripts/router-watchdog/router-watchdog.sh
+   printf %s "$(cat scripts/router-watchdog/router-watchdog.sh)" | sha256sum
    ssh pfsense.grigri 'sha256 -q /usr/local/bin/router-watchdog.sh'
    ```
 

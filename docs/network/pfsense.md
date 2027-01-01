@@ -23,7 +23,7 @@ used, see [Ingress](ingress.md); migration history is in `planning/ingress-nginx
 
 Packages relevant to the cluster: FRR (BGP), pfBlockerNG, node_exporter.
 
-The [router watchdog](router-watchdog.md) is prepared for manual installation.
+The [router watchdog](router-watchdog.md) runs every minute in log-only mode since 2027-01-01.
 
 There is no HAProxy or other reverse proxy. Public ports are plain pf port forwards
 (see [Port forwards](#3-port-forwards)).
