@@ -55,8 +55,8 @@ Unresolved:
 - Reboot the router.
 - If the servers are on the backup outlet and the battery is empty, restore the battery's AC input by
   hand (power-cycle the plug, then press its button), or move the servers to another outlet.
-- Provisional state: the servers and the GS724T were moved off the backup outlet. They may return to it;
-  the [failsafe tests](../deployment/battery-optimizer.md#failsafe-test) are deferred by the owner, so the
+- The servers and the GS724T ran from another outlet for about an hour and a half and went back to the backup
+  outlet the same evening. The [failsafe tests](../deployment/battery-optimizer.md#failsafe-test) are deferred by the owner, so the
   plug's trip and re-close are untested on the real battery.
 - [Fixes](../hardware/power-topology.md#proposed-improvements): plug firmware 1.2 is on the plug; the
   [router watchdog](../network/router-watchdog.md) is armed; the hourly router
