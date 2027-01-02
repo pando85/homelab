@@ -42,7 +42,7 @@ app-template:
               cpu: 10m
               memory: 350Mi
             limits:
-              memory: 2Gi
+              memory: 4Gi
 
       initContainers:
         # Holds Home Assistant until Postgres is writable, at most 10 minutes, then lets it start
